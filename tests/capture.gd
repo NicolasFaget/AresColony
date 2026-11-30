@@ -320,6 +320,21 @@ func _run() -> void:
 					"gains": { "energy": 12.0, "oxygen": -29.0, "water": 6.0 }, "research": [], "objectives": [], "full": [] })
 			await _frames(30)
 			await _shot("A2_absence_veille")
+		"retour_espace":
+			# Quitter la partie depuis la vue de l'espace (autre colonie, menu) : la scène suivante doit afficher son monde 3D.
+			ColonyBot.play(engine, 20.0)
+			engine.state.speed = 0
+			main = await _open_main()
+			_close_modals(main)
+			main._show_network()
+			await _frames(20)
+			print("vue de l'espace ouverte, 3D coupée : ", root.disable_3d)
+			main.queue_free()
+			await _frames(4)
+			print("partie quittée, 3D coupée : ", root.disable_3d)
+			main = await _open_main()
+			_close_modals(main)
+			await _shot("E1_apres_vue_espace")
 		"ameliorations":
 			ColonyBot.play(engine, 30.0)
 			engine.state.speed = 0

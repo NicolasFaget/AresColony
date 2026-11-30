@@ -56,6 +56,8 @@ func _ready() -> void:
 		var slot := GameManager.most_recent_slot()
 		GameManager.start_game(slot if not slot.is_empty() else GameManager.SLOTS[0])
 	_engine = GameManager.engine
+	# La vue de l'espace coupe le rendu 3D du monde : une scène ouverte depuis elle doit le retrouver.
+	get_viewport().disable_3d = false
 	theme = AppTheme.build()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -631,6 +633,14 @@ func _on_evacuation(colonist_name: String, cause: String) -> void:
 	})
 
 
+## En quittant la partie (menu, autre colonie) depuis la vue de l'espace, le rendu 3D doit être rétabli :
+## sinon la scène suivante s'ouvre sur un écran vide.
+func _exit_tree() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.disable_3d = false
+
+
 # ---------- Récit ----------
 
 ## Introduction d'une nouvelle partie, puis l'atterrissage et l'accueil.
@@ -826,7 +836,9 @@ func _on_colony_founded(index: int) -> void:
 		"icon": "planet", "title": Tr.t("Nouvelle colonie : %s") % campaign.colony_name(index),
 		"body": Tr.t("L'équipage s'est posé et a déployé son atterrisseur. La colonie partage tout votre savoir, mais elle part de presque rien : envoyez-lui des cargaisons depuis l'astroport."),
 		"confirm_text": Tr.t("Y aller"), "confirm_style": "GoldButton",
-		"on_confirm": func() -> void: GameManager.switch_colony(index),
+		"on_confirm": func() -> void:
+			_close_network()
+			GameManager.switch_colony(index),
 		"cancel_text": Tr.t("Plus tard"),
 	})
 
