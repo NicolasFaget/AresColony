@@ -20,6 +20,9 @@ var _sun: DirectionalLight3D
 var _nodes: Array[Node3D] = []
 var _rotors: Array[Node3D] = []
 var _lit: Array[float] = []
+## Dernier instant (secondes réelles) où chaque module était en état de marche.
+var _lamp_seen: Array[float] = []
+const LAMP_OFF_DELAY := 2.5
 var _glow: MultiMeshInstance3D
 var _steam: CPUParticles3D
 var _smoke: CPUParticles3D
@@ -46,6 +49,9 @@ func rebuild(nodes: Array[Node3D]) -> void:
 	_lit.clear()
 	_lit.resize(nodes.size())
 	_lit.fill(-1.0)
+	_lamp_seen.clear()
+	_lamp_seen.resize(nodes.size())
+	_lamp_seen.fill(-1000.0)
 	for node in nodes:
 		for rotor: Node3D in node.find_children("Rotor*", "Node3D", true, false):
 			rotor.set_meta("base", rotor.transform)
@@ -86,6 +92,19 @@ func _running(i: int) -> bool:
 	return _engine.def_of(i).inputs.is_empty() or (_engine.efficiency(i) > 0.001 and not _engine.is_idle(i))
 
 
+## Les lampes restent allumées tant que le module est en état de marche : la veille (réserves pleines) ne les
+## éteint pas, et une coupure doit durer LAMP_OFF_DELAY secondes pour compter. Sans cela, un module qui
+## alterne marche et veille à chaque pas (une serre aux réserves pleines) ferait clignoter ses néons.
+func _lamps_on(i: int) -> bool:
+	var powered := _engine.is_linked(i) and not _engine.is_broken(i) 			and (_engine.def_of(i).inputs.is_empty() or (_engine.is_idle(i) and not _engine.state.colonists.is_empty()) or _engine.efficiency(i) > 0.001)
+	var now := Time.get_ticks_msec() / 1000.0
+	if powered or i >= _lamp_seen.size():
+		if i < _lamp_seen.size():
+			_lamp_seen[i] = now
+		return powered
+	return now - _lamp_seen[i] < LAMP_OFF_DELAY
+
+
 ## Lampes, lumière au sol, vapeur et fumée : suit l'état des modules (appelé à chaque mise à jour).
 func refresh() -> void:
 	var count := mini(_nodes.size(), _engine.state.buildings.size())
@@ -96,14 +115,14 @@ func refresh() -> void:
 	var glow_on := false
 	for i in count:
 		# Lampes éteintes quand le module s'arrête : on ne touche aux surfaces que si ça change.
-		var lit := 1.0 if _running(i) else 0.0
+		var lit := 1.0 if _lamps_on(i) else 0.0
 		if lit != _lit[i]:
 			_lit[i] = lit
 			ModelBuilder.set_surface_param(_nodes[i], "lamp", "off", lit == 0.0)
 	if _glow.multimesh != null:
 		for k in modules.size():
 			var i: int = modules[k]
-			var strength := dark * (1.0 if i < count and _running(i) else 0.15)
+			var strength := dark * (1.0 if i < count and _lit[i] > 0.0 else 0.15)
 			glow_on = glow_on or strength > 0.02
 			_glow.multimesh.set_instance_color(k, Color(1, 1, 1, strength))
 	_glow.visible = glow_on
