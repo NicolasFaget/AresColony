@@ -87,6 +87,28 @@ static func panel(variation: String, child: Control = null) -> PanelContainer:
 	return node
 
 
+## Pastille : une icône teintée et une valeur courte (remplace une phrase par un chiffre).
+static func chip(icon_name: String, text: String, color := Palette.TEXT, variation := "SmallLabel") -> HBoxContainer:
+	var value := label(text, variation)
+	value.add_theme_color_override("font_color", color)
+	var picture := image(icon(icon_name), 20, color)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return hbox(4, [picture, value])
+
+
+## Pastilles d'un lot de ressources ({ ressource: quantité }) : icône de la ressource et quantité signée.
+static func resource_chips(amounts: Dictionary, signed := true) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 14)
+	row.add_theme_constant_override("v_separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for r: String in amounts:
+		var amount: float = amounts[r]
+		var text := ("+" if signed and amount > 0.0 else "") + NumberFormatter.format(amount)
+		row.add_child(chip(r, text, Palette.resource_color(r)))
+	return row
+
+
 static func spacer() -> Control:
 	var node := Control.new()
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL

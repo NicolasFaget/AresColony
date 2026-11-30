@@ -1278,10 +1278,29 @@ func _show_maintenance() -> void:
 	var box := UiFx.vbox(10)
 	var dust := _engine.average_dust()
 	box.add_child(UiFx.label(Tr.t("Panneaux solaires"), "HeadingLabel"))
-	box.add_child(UiFx.paragraph(Tr.t("Poussière moyenne : %d %%, soit −%d %% d'énergie solaire.") % [roundi(dust * 100.0),
-			roundi(ColonyEngine.DUST_LOSS * dust * 100.0)], "BodyLabel"))
-	box.add_child(UiFx.paragraph(Tr.t("La poussière se dépose chaque sol, bien plus pendant les tempêtes. Les tourbillons de ")
-			+ Tr.t("poussière en balaient parfois quelques-uns, comme pour les rovers Spirit et Opportunity."), "SmallLabel"))
+	var dust_bar := ProgressBar.new()
+	dust_bar.show_percentage = false
+	dust_bar.custom_minimum_size.y = 12
+	dust_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dust_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dust_bar.theme_type_variation = "MilestoneBar"
+	dust_bar.value = dust * 100.0
+	var loss := roundi(ColonyEngine.DUST_LOSS * dust * 100.0)
+	box.add_child(UiFx.hbox(12, [UiFx.label(Tr.t("Poussière %d %%") % roundi(dust * 100.0), "BodyLabel"), dust_bar,
+			UiFx.chip("energy", "−%d %%" % loss, Palette.WARNING if loss >= 10 else Palette.TEXT_MUTED, "BodyLabel")]))
+	# Le pourquoi (tempêtes, tourbillons, Spirit et Opportunity) est dans la fiche : un lien suffit ici.
+	if _engine.state.cards_unlocked.has("cleaning"):
+		var more := Button.new()
+		more.flat = true
+		more.text = Tr.t("En savoir plus")
+		more.focus_mode = Control.FOCUS_NONE
+		more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		more.add_theme_color_override("font_color", Palette.ACCENT)
+		more.pressed.connect(func() -> void:
+			if not holder.is_empty():
+				holder[0].close()
+			_show_card("cleaning"))
+		box.add_child(more)
 	var problem := _engine.cleaning_problem()
 	var clean := Button.new()
 	clean.theme_type_variation = "GoldButton"
@@ -1642,13 +1661,25 @@ func _show_resource(resource: String) -> void:
 
 func _show_offline_report(report: Dictionary) -> void:
 	var box := UiFx.vbox(10)
-	var lines: Array[String] = []
+	# Production : une pastille par ressource (icône et gain), en orange avec « max » si la réserve a débordé.
+	var full: Array = report.get("full", [])
+	var gains := HFlowContainer.new()
+	gains.add_theme_constant_override("h_separation", 16)
+	gains.add_theme_constant_override("v_separation", 6)
 	for r in ColonyContent.RESOURCES:
 		var delta: float = report.gains.get(r, 0.0)
-		if absf(delta) >= 0.5:
-			lines.append(Tr.t("%s : %s%s") % [Tr.t(ColonyContent.RESOURCE_NAMES[r]), "+" if delta > 0.0 else "", NumberFormatter.format(delta)])
-	if not lines.is_empty():
-		box.add_child(_report_section(Tr.t("Production"), "  ·  ".join(lines)))
+		if absf(delta) < 0.5 and not full.has(r):
+			continue
+		var text := ("+" if delta > 0.0 else "") + NumberFormatter.format(delta)
+		if full.has(r):
+			text += " " + Tr.t("max")
+		gains.add_child(UiFx.chip(r, text, Palette.WARNING if full.has(r) else (Palette.DANGER if delta < 0.0 else Palette.resource_color(r)), "BodyLabel"))
+	if gains.get_child_count() > 0:
+		box.add_child(gains)
+	if not full.is_empty():
+		var note := UiFx.label(Tr.t("max : réserve pleine, le surplus est perdu."), "CaptionLabel")
+		note.add_theme_color_override("font_color", Palette.WARNING)
+		box.add_child(note)
 	var done: Array[String] = []
 	for id: String in report.get("research", []):
 		done.append("✓ " + Tr.t(_engine.research_defs[id].name))
@@ -1658,14 +1689,8 @@ func _show_offline_report(report: Dictionary) -> void:
 				done.append("★ " + Tr.t(o.title))
 	if not done.is_empty():
 		box.add_child(_report_section(Tr.t("Terminé"), "\n".join(done), Palette.SUCCESS))
-	var full: Array = report.get("full", [])
-	if not full.is_empty():
-		var names: Array[String] = []
-		for r: String in full:
-			names.append(Tr.t(ColonyContent.RESOURCE_NAMES[r]))
-		box.add_child(_report_section(Tr.t("Réserves pleines"), Tr.t("%s : le surplus a été perdu. Plus de stockage, ou de quoi l'utiliser ?") % ", ".join(names), Palette.WARNING))
 	box.add_child(_report_section(Tr.t("Et maintenant ?"), _next_step_hint(), Palette.ACCENT))
-	var body := Tr.t("Absence : %s. La colonie a tourné en pilote automatique pendant %s sol%s, sans tempête ni danger.") % [
+	var body := Tr.t("%s d'absence · %s sol%s en pilote automatique.") % [
 		NumberFormatter.duration(report.elapsed), NumberFormatter.format(report.sols), "s" if report.sols >= 2.0 else ""]
 	if not report.standby.is_empty():
 		body += Tr.t("\n\nVeille sécurisée déclenchée : la réserve %s allait s'épuiser. %s") % [
@@ -1688,10 +1713,10 @@ func _report_section(title: String, text: String, color := Palette.TEXT) -> Cont
 func _next_step_hint() -> String:
 	var alerts := ColonyAdvisor.alerts(_engine)
 	if not alerts.is_empty():
-		return "%s. %s" % [alerts[0].title, alerts[0].advice]
+		return "%s." % alerts[0].title
 	var challenge := _engine.current_challenge()
 	if not challenge.is_empty():
-		return Tr.t("Défi en cours : %s. %s") % [Tr.t(challenge.title), Tr.t(challenge.text)]
+		return Tr.t("Défi en cours : %s.") % Tr.t(challenge.title)
 	var affordable: Array[String] = []
 	for def in _engine.buildable_defs():
 		if _engine.is_unlocked(def) and def.id != "link" and def.cost <= _engine.state.amount(ColonyContent.MATERIALS):

@@ -302,6 +302,24 @@ func _run() -> void:
 			_close_modals(main)
 			await _frames(40)
 			await _shot("L1_colonie_niveau3")
+		"absence":
+			# Rapport de retour : production en pastilles, réserves pleines, conseil.
+			ColonyBot.play(engine, 30.0)
+			engine.state.speed = 0
+			main = await _open_main()
+			_close_modals(main)
+			await _frames(4)
+			main._show_offline_report({ "elapsed": 3.2 * 3600.0, "sols": 9.6, "standby": "",
+					"gains": { "energy": 42.0, "oxygen": 31.5, "water": -18.0, "food": 12.0, "materials": 240.0, "data": 55.0 },
+					"research": ["batteries"], "objectives": ["water"], "full": ["oxygen", "materials"] })
+			await _frames(30)
+			await _shot("A1_absence")
+			_close_modals(main)
+			await _frames(4)
+			main._show_offline_report({ "elapsed": 9.0 * 3600.0, "sols": 4.1, "standby": "oxygen",
+					"gains": { "energy": 12.0, "oxygen": -29.0, "water": 6.0 }, "research": [], "objectives": [], "full": [] })
+			await _frames(30)
+			await _shot("A2_absence_veille")
 		"ameliorations":
 			ColonyBot.play(engine, 30.0)
 			engine.state.speed = 0
