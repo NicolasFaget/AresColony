@@ -709,7 +709,7 @@ func _show_building(index: int) -> void:
 				roundi(ColonyEngine.DUST_LOSS * _engine.dust_of(index) * 100.0)])
 	var status_label := UiFx.paragraph(status.text, "HeadingLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	status_label.add_theme_color_override("font_color", Palette.SUCCESS if status.ok else Palette.WARNING)
-	var extra := UiFx.vbox(8, [UiFx.panel("Thumb", UiFx.building_icon(def.id, Vector2(200, 160))), status_label,
+	var extra := UiFx.vbox(8, [UiFx.panel("Thumb", UiFx.building_icon(def.id, Vector2(200, 160), _engine.level_of(index))), status_label,
 			UiFx.paragraph("\n".join(lines), "BodyLabel", HORIZONTAL_ALIGNMENT_CENTER)])
 	(extra.get_child(0) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var holder: Array[Modal] = []

@@ -30,6 +30,10 @@ Reste avant publication : fiche Google Play, signature, politique de confidentia
   de vol, dus selon l'état de la campagne (premier oxygène, dernier cargo, ères, mondes fondés, adieu final) et
   montrés un par un quand l'écran est libre. `Campaign.story_seen` retient ce qui a été vu ; une sauvegarde
   d'avant le récit ne rattrape pas le passé. Capture : scénario `recit`.
+- Améliorations visibles : chaque niveau change le modèle du module (`ModelBuilder.building(id, level)`, ajouts
+  dans `_upgrade`), en rapport avec le nom de l'amélioration (second étage, cuve de plus, parabole agrandie…).
+  Plus de points dorés au-dessus des modules ; le module se regonfle quand on l'améliore. La fenêtre d'un
+  module montre sa vignette à son niveau. Capture : scénario `niveaux`.
 - Base déserte : sans colon, les machines à entrées s'arrêtent et aucun objectif ne s'accomplit, jusqu'à
   l'arrivée de nouveaux colons (`ColonyEngine.deserted_stops`, coupé par les tests de production pure).
 - Captures d'écran (avec fenêtre) :

@@ -291,6 +291,17 @@ func _run() -> void:
 			load("res://ui/components/modal.gd").open(main._modal_layer, { "icon": "news", "title": Tr.t("Message de la Terre"), "body": Tr.t(Story.text("farewell")), "confirm_text": Tr.t("Fermer") })
 			await _frames(30)
 			await _shot("R6_adieu")
+		"niveaux":
+			# Colonie dont tous les modules sont au niveau 3 : leur aspect change avec les améliorations.
+			ColonyBot.play(engine, 45.0)
+			for i in engine.state.buildings.size():
+				if engine.max_level(i) >= 3:
+					engine.state.buildings[i].level = 3
+			engine.state.speed = 0
+			main = await _open_main()
+			_close_modals(main)
+			await _frames(40)
+			await _shot("L1_colonie_niveau3")
 		"ameliorations":
 			ColonyBot.play(engine, 30.0)
 			engine.state.speed = 0

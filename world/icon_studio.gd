@@ -18,24 +18,25 @@ func _exit_tree() -> void:
 		_instance = null
 
 
-## Vignette d'un module (rendue à la première demande).
-static func texture(building_id: String) -> Texture2D:
+## Vignette d'un module à son niveau d'amélioration (rendue à la première demande).
+static func texture(building_id: String, level := 1) -> Texture2D:
 	assert(_instance != null, "IconStudio absent de l'arbre")
-	if not _instance._textures.has(building_id):
-		_instance._textures[building_id] = _instance._render(building_id)
-	return _instance._textures[building_id]
+	var key := building_id if level <= 1 else "%s#%d" % [building_id, level]
+	if not _instance._textures.has(key):
+		_instance._textures[key] = _instance._render(building_id, level)
+	return _instance._textures[key]
 
 
-func _render(building_id: String) -> Texture2D:
+func _render(building_id: String, level := 1, size := ICON_SIZE) -> Texture2D:
 	var viewport := SubViewport.new()
-	viewport.size = ICON_SIZE
+	viewport.size = size
 	viewport.transparent_bg = true
 	viewport.own_world_3d = true
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(viewport)
 
-	var model := ModelBuilder.building(building_id)
+	var model := ModelBuilder.building(building_id, level)
 	viewport.add_child(model)
 	var bounds := _bounds(model)
 

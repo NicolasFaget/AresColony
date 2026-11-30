@@ -19,8 +19,8 @@ static func icon(icon_name: String) -> Texture2D:
 
 
 ## Vignette 3D d'un module, rendue par l'IconStudio.
-static func building_icon(building_id: String, side: Vector2) -> TextureRect:
-	var node := image(IconStudio.texture(building_id), side.y)
+static func building_icon(building_id: String, side: Vector2, level := 1) -> TextureRect:
+	var node := image(IconStudio.texture(building_id, level), side.y)
 	node.custom_minimum_size = side
 	return node
 

@@ -218,7 +218,8 @@ static func light(parent: Node3D, pos: Vector3, color: Color, radius := 0.03, en
 # ---------- Modules ----------
 
 ## Modèle d'un module de la colonie (identifiant de ColonyContent).
-static func building(building_id: String) -> Node3D:
+## `level` : niveau d'amélioration (1 à 3) ; chaque niveau ajoute des éléments visibles (voir _upgrade).
+static func building(building_id: String, level := 1) -> Node3D:
 	var root := Node3D.new()
 	root.name = building_id
 	match building_id:
@@ -257,6 +258,7 @@ static func building(building_id: String) -> Node3D:
 		"sub_dock": _sub_dock(root)
 		"ice_radar": _ice_radar(root)
 		"astro_lab": _astro_lab(root)
+	_upgrade(root, building_id, level)
 	return root
 
 
@@ -973,6 +975,293 @@ static func _astro_lab(r: Node3D) -> void:
 	light(r, Vector3(0, 1.8, 0), RED, 0.03, 2.0)
 
 
+# ---------- Améliorations visibles ----------
+
+## Ce que chaque amélioration ajoute au modèle : niveau 2, puis niveau 3 (en plus du niveau 2).
+## Chaque ajout illustre l'amélioration du même rang dans ColonyContent.UPGRADES.
+static func _upgrade(r: Node3D, id: String, level: int) -> void:
+	if level < 2:
+		return
+	var top := level >= 3
+	match id:
+		"solar":
+			# Triple jonction : cellules à reflets dorés et cadre renforcé ; suivi du soleil : vérin et capteur.
+			var frame: Node3D = r.get_node("RotorSun")
+			for k in 3:
+				box(frame, Vector3(-0.3 + k * 0.3, 0.03, 0), Vector3(0.012, 0.012, 0.8), GOLD)
+			for z in [-0.41, 0.41]:
+				box(frame, Vector3(0, 0.0, z), Vector3(0.96, 0.05, 0.03), GOLD)
+			box(r, Vector3(0, 0.12, 0), Vector3(0.3, 0.14, 0.3), DARK)
+			if top:
+				box(r, Vector3(0, 0.42, 0), Vector3(0.2, 0.16, 0.18), ORANGE)
+				strut(r, Vector3(0.12, 0.16, 0.12), Vector3(0.05, 0.46, 0.1), 0.02, GREY)
+				cylinder(r, Vector3(-0.36, 0.3, -0.36), 0.012, 0.5, GREY, Vector3.ZERO, -1.0, 6)
+				light(r, Vector3(-0.36, 0.57, -0.36), LIGHT, 0.035, 2.5)
+		"habitat":
+			# Isolation multicouche : jupe et calotte dorées ; extension : un second dôme relié par un tunnel.
+			var skirt := cylinder(r, Vector3(0, 0.36, 0), 0.845, 0.12, GOLD, Vector3.ZERO, -1.0, 32)
+			skirt.material_override = gold_foil()
+			var cap := sphere(r, Vector3(0, 0.93, 0), 0.34, GOLD, Vector3(1, 0.28, 1), 0.0, true, 20)
+			cap.material_override = gold_foil()
+			if top:
+				cylinder(r, Vector3(-0.62, 0.13, 0.62), 0.3, 0.12, GREY, Vector3.ZERO, -1.0, 20)
+				sphere(r, Vector3(-0.62, 0.19, 0.62), 0.29, WHITE, Vector3(1, 0.9, 1), 0.0, true, 20)
+				strut(r, Vector3(-0.42, 0.22, 0.42), Vector3(-0.56, 0.22, 0.56), 0.09, WHITE)
+				sphere(r, Vector3(-0.62, 0.34, 0.86), 0.05, WARM_LIGHT, Vector3(1, 0.65, 1), 1.6, false, 10)
+				cylinder(r, Vector3(-0.62, 0.55, 0.62), 0.012, 0.22, GREY, Vector3.ZERO, -1.0, 6)
+				light(r, Vector3(-0.62, 0.67, 0.62), LIGHT, 0.025, 2.0)
+		"moxie":
+			# Empilement de cellules : un second étage doré ; récupération de chaleur : boucle de cuivre et radiateur.
+			var stack := box(r, Vector3(-0.06, 0.82, -0.06), Vector3(0.4, 0.3, 0.4), GOLD)
+			stack.material_override = gold_foil()
+			box(r, Vector3(-0.06, 0.98, -0.06), Vector3(0.44, 0.03, 0.44), DARK)
+			cylinder(r, Vector3(0.14, 1.12, 0.1), 0.05, 0.28, WHITE, Vector3.ZERO, -1.0, 12)
+			cylinder(r, Vector3(0.14, 1.27, 0.1), 0.06, 0.03, DARK, Vector3.ZERO, -1.0, 12)
+			if top:
+				strut(r, Vector3(0.35, 0.3, -0.3), Vector3(0.35, 0.92, -0.3), 0.025, ORANGE)
+				strut(r, Vector3(0.35, 0.92, -0.3), Vector3(-0.3, 0.92, -0.3), 0.025, ORANGE)
+				strut(r, Vector3(-0.3, 0.92, -0.3), Vector3(-0.3, 0.3, -0.3), 0.025, ORANGE)
+				for k in 5:
+					box(r, Vector3(-0.34, 0.45, -0.2 + k * 0.1), Vector3(0.08, 0.5, 0.012), GREY)
+				light(r, Vector3(-0.06, 1.02, 0.12), ORANGE, 0.03, 2.5)
+		"battery":
+			# Haute densité : un second rang de cellules ; gestion thermique : ailettes et circuit de refroidissement.
+			box(r, Vector3(0, 0.74, 0), Vector3(0.7, 0.34, 0.5), Color("#5a6470"), Vector3.ZERO, 0.0, 0.4)
+			for k in 6:
+				box(r, Vector3(-0.275 + k * 0.11, 0.74, 0.26), Vector3(0.03, 0.3, 0.02), Color("#4a525c"))
+			box(r, Vector3(0, 0.86, 0.262), Vector3(0.64, 0.04, 0.02), Color("#5be49b"), Vector3.ZERO, 1.4)
+			box(r, Vector3(0, 0.93, 0), Vector3(0.72, 0.04, 0.52), DARK)
+			if top:
+				for side in [-1.0, 1.0]:
+					for k in 5:
+						box(r, Vector3(side * 0.42, 0.5, -0.2 + k * 0.1), Vector3(0.07, 0.78, 0.012), GREY)
+				strut(r, Vector3(-0.3, 0.97, -0.2), Vector3(0.3, 0.97, -0.2), 0.025, BLUE)
+				strut(r, Vector3(0.3, 0.97, -0.2), Vector3(0.3, 0.97, 0.2), 0.025, BLUE)
+				light(r, Vector3(-0.3, 0.99, 0.2), LIGHT, 0.03, 2.0)
+		"extractor":
+			# Foreuse chauffée : collier rougeoyant et groupe de chauffe ; puits Rodwell : seconde cuve et pompe.
+			var collar := cylinder(r, Vector3(0, 0.3, -0.25), 0.1, 0.26, ORANGE, Vector3.ZERO, -1.0, 12)
+			collar.material_override = material(ORANGE, 1.6)
+			box(r, Vector3(-0.6, 0.22, -0.62), Vector3(0.36, 0.3, 0.36), DARK)
+			strut(r, Vector3(-0.45, 0.3, -0.5), Vector3(-0.08, 0.3, -0.27), 0.03, ORANGE)
+			light(r, Vector3(-0.6, 0.4, -0.43), ORANGE, 0.03, 2.5)
+			if top:
+				cylinder(r, Vector3(0.62, 0.55, -0.6), 0.27, 0.94, Color("#e2e9ee"), Vector3.ZERO, -1.0, 24)
+				for y in [0.25, 0.85]:
+					cylinder(r, Vector3(0.62, y, -0.6), 0.275, 0.04, BLUE, Vector3.ZERO, -1.0, 24)
+				sphere(r, Vector3(0.62, 1.02, -0.6), 0.27, Color("#e2e9ee"), Vector3(1, 0.3, 1), 0.0, true)
+				strut(r, Vector3(0.12, 0.2, -0.3), Vector3(0.4, 0.2, -0.5), 0.04, BLUE)
+				strut(r, Vector3(0.62, 0.9, -0.33), Vector3(0.45, 0.78, 0.15), 0.035, BLUE)
+				light(r, Vector3(0.62, 1.13, -0.6), LIGHT, 0.03, 2.0)
+		"greenhouse":
+			# LED rouge et bleu : davantage de rampes ; hydroponie : étage de bacs suspendus et cuve de nutriments.
+			for z in [-0.6, 0.0, 0.6]:
+				box(r, Vector3(0, 0.74 if z != 0.0 else 0.95, z), Vector3(1.4, 0.04, 0.06), Color("#ff7ad9"), Vector3.ZERO, 2.2)
+			box(r, Vector3(-0.92, 0.2, -0.75), Vector3(0.06, 0.26, 0.26), DARK)
+			if top:
+				for z in [-0.42, 0.42]:
+					box(r, Vector3(0, 0.52, z), Vector3(1.5, 0.03, 0.24), WHITE)
+					for k in 7:
+						sphere(r, Vector3(-0.63 + k * 0.21, 0.58, z), 0.07, GREEN if k % 2 == 0 else DARK_GREEN, Vector3(1, 0.8, 1), 0.0, false, 8)
+				strut(r, Vector3(-0.86, 1.04, 0.18), Vector3(0.86, 1.04, 0.18), 0.022, BLUE)
+				strut(r, Vector3(-0.86, 1.04, -0.18), Vector3(0.86, 1.04, -0.18), 0.022, BLUE)
+				cylinder(r, Vector3(0.9, 0.24, 0.8), 0.05, 0.36, BLUE, Vector3.ZERO, -1.0, 10)
+		"sabatier":
+			# Catalyseur plus actif : une seconde colonne dorée ; récupération de chaleur : serpentins et troisième sphère.
+			var column := cylinder(r, Vector3(-0.72, 0.5, -0.66), 0.13, 0.86, GOLD, Vector3.ZERO, -1.0, 16)
+			column.material_override = gold_foil()
+			sphere(r, Vector3(-0.72, 0.93, -0.66), 0.13, WHITE, Vector3.ONE, 0.0, true, 16)
+			strut(r, Vector3(-0.72, 0.8, -0.56), Vector3(-0.45, 1.0, -0.38), 0.025, GREY)
+			if top:
+				for y in [0.45, 0.75, 1.02]:
+					cylinder(r, Vector3(-0.35, y, -0.3), 0.235, 0.05, ORANGE, Vector3.ZERO, -1.0, 20)
+				cylinder(r, Vector3(0.72, 0.3, 0.02), 0.035, 0.44, GREY, Vector3.ZERO, -1.0, 8)
+				sphere(r, Vector3(0.72, 0.6, 0.02), 0.2, Color("#e98a5a"), Vector3.ONE, 0.0, false, 20)
+				cylinder(r, Vector3(0.72, 0.6, 0.02), 0.205, 0.04, WHITE, Vector3.ZERO, -1.0, 20)
+				for k in 4:
+					box(r, Vector3(0.1 + k * 0.13, 0.62, -0.35), Vector3(0.012, 0.3, 0.36), GREY)
+		"biodome":
+			# Vers de terre : sol plus riche, davantage d'arbres ; compost : bacs et conduite à l'extérieur du dôme.
+			for at in [Vector3(-0.65, 0.0, -0.45), Vector3(0.15, 0.0, 0.65), Vector3(0.75, 0.0, 0.2)]:
+				cylinder(r, at + Vector3(0, 0.34, 0), 0.035, 0.48, Color("#6b4a2f"), Vector3.ZERO, -1.0, 8)
+				sphere(r, at + Vector3(0, 0.7, 0), 0.24, GREEN, Vector3.ONE, 0.0, false, 12)
+			cylinder(r, Vector3(0, 0.135, 0), 1.0, 0.02, Color("#3d2a1c"), Vector3.ZERO, -1.0, 28)
+			if top:
+				for k in 3:
+					box(r, Vector3(1.2, 0.2, -1.25 + k * 0.3), Vector3(0.3, 0.26, 0.24), Color("#5a3c28") if k != 1 else DARK_GREEN)
+					box(r, Vector3(1.2, 0.34, -1.25 + k * 0.3), Vector3(0.32, 0.02, 0.26), DARK)
+				strut(r, Vector3(1.2, 0.3, -0.5), Vector3(0.95, 0.3, -0.95), 0.03, GREEN)
+				sphere(r, Vector3(-1.2, 0.2, -1.2), 0.2, Color("#5a3c28"), Vector3(1, 0.6, 1), 0.0, true, 12)
+				light(r, Vector3(1.2, 0.42, -1.25), Color("#5be49b"), 0.03, 2.0)
+		"kiln":
+			# Concentrateur solaire : deux grands miroirs ; impression 3D : un portique au-dessus des briques.
+			for at in [Vector3(0.75, 0.0, 0.75), Vector3(0.05, 0.0, 0.8)]:
+				strut(r, at + Vector3(0, 0.07, 0), at + Vector3(0, 0.6, 0), 0.03, GREY)
+				box(r, at + Vector3(0, 0.66, 0), Vector3(0.44, 0.02, 0.34), Color("#bfe3f5"), Vector3(-40, 25, 0), 0.0, 0.8)
+			if top:
+				for corner in [Vector2(0.05, -0.8), Vector2(0.88, -0.8), Vector2(0.05, -0.12), Vector2(0.88, -0.12)]:
+					strut(r, Vector3(corner.x, 0.07, corner.y), Vector3(corner.x, 0.85, corner.y), 0.025, GOLD)
+				for z in [-0.8, -0.12]:
+					strut(r, Vector3(0.05, 0.85, z), Vector3(0.88, 0.85, z), 0.025, GOLD)
+				strut(r, Vector3(0.5, 0.85, -0.8), Vector3(0.5, 0.85, -0.12), 0.03, DARK)
+				box(r, Vector3(0.5, 0.76, -0.45), Vector3(0.12, 0.16, 0.12), DARK)
+				light(r, Vector3(0.5, 0.66, -0.45), ORANGE, 0.03, 3.0)
+				for k in 4:
+					box(r, Vector3(0.36 + k * 0.1, 0.44 + (0.06 if k in [1, 2] else 0.0), -0.45), Vector3(0.1, 0.1, 0.12), Color("#b5643a"))
+		"electrolyser":
+			# Membrane : un second empilement de cellules ; sous pression : un réservoir sphérique haute pression.
+			box(r, Vector3(0.05, 0.42, -0.28), Vector3(0.54, 0.2, 0.22), DARK)
+			box(r, Vector3(0.05, 0.42, -0.165), Vector3(0.46, 0.04, 0.01), LIGHT, Vector3.ZERO, 2.0)
+			cylinder(r, Vector3(-0.2, 0.92, 0.05), 0.12, 0.3, WHITE, Vector3.ZERO, -1.0, 16)
+			if top:
+				sphere(r, Vector3(0.22, 0.72, -0.26), 0.17, Color("#c9463c"), Vector3.ONE, 0.0, false, 16)
+				cylinder(r, Vector3(0.22, 0.72, -0.26), 0.175, 0.03, WHITE, Vector3.ZERO, -1.0, 16)
+				strut(r, Vector3(0.2, 0.74, 0.02), Vector3(0.22, 0.86, -0.2), 0.022, GREY)
+				cylinder(r, Vector3(0.2, 0.92, 0.12), 0.09, 0.4, Color("#8fb8e8"), Vector3.ZERO, -1.0, 16)
+				light(r, Vector3(0.22, 0.92, -0.26), Color("#ff6f61"), 0.025)
+		"warehouse":
+			# Rayonnages automatisés : pont roulant sur le toit et piles de caisses ; chambre froide : annexe isolée.
+			box(r, Vector3(0, 1.06, -0.15), Vector3(1.7, 0.04, 0.06), GOLD)
+			for x in [-0.82, 0.82]:
+				strut(r, Vector3(x, 0.5, -0.15), Vector3(x, 1.06, -0.15), 0.02, GOLD)
+			box(r, Vector3(0.3, 1.0, -0.15), Vector3(0.16, 0.1, 0.14), DARK)
+			var crate := Color("#b88a4a")
+			box(r, Vector3(-0.12, 0.17, 0.7), Vector3(0.22, 0.2, 0.22), crate.lightened(0.1))
+			box(r, Vector3(-0.24, 0.37, 0.7), Vector3(0.22, 0.2, 0.22), crate)
+			box(r, Vector3(-0.36, 0.57, 0.69), Vector3(0.22, 0.2, 0.22), crate.darkened(0.1))
+			if top:
+				box(r, Vector3(0.52, 0.3, 0.7), Vector3(0.56, 0.46, 0.4), Color("#e2e9ee"))
+				box(r, Vector3(0.52, 0.3, 0.905), Vector3(0.58, 0.08, 0.01), BLUE)
+				box(r, Vector3(0.52, 0.55, 0.7), Vector3(0.6, 0.04, 0.44), DARK)
+				cylinder(r, Vector3(0.62, 0.62, 0.66), 0.12, 0.1, GREY, Vector3.ZERO, -1.0, 14)
+				light(r, Vector3(0.36, 0.62, 0.82), LIGHT, 0.03, 2.5)
+		"lab":
+			# Spectromètre laser : une tête laser sur le toit ; microscope électronique : une colonne et son dôme.
+			box(r, Vector3(0, 0.65, 0.16), Vector3(0.18, 0.14, 0.18), WHITE)
+			cylinder(r, Vector3(0, 0.65, 0.26), 0.04, 0.04, DARK, Vector3(90, 0, 0), -1.0, 10)
+			light(r, Vector3(0, 0.65, 0.285), Color("#ff6f61"), 0.025, 3.0)
+			if top:
+				cylinder(r, Vector3(0, 0.76, -0.12), 0.11, 0.38, Color("#c9d3dc"), Vector3.ZERO, -1.0, 16)
+				sphere(r, Vector3(0, 0.95, -0.12), 0.11, Color("#c9d3dc"), Vector3.ONE, 0.0, true, 16)
+				cylinder(r, Vector3(0, 0.7, -0.12), 0.115, 0.03, BLUE, Vector3.ZERO, -1.0, 16)
+				light(r, Vector3(0, 1.08, -0.12), LIGHT, 0.03, 2.5)
+		"rtg":
+			# Thermocouples avancés : manchons dorés ; grandes ailettes : huit ailettes longues de plus.
+			for y in [0.27, 0.57]:
+				var sleeve := cylinder(r, Vector3(0, y, 0), 0.135, 0.1, GOLD, Vector3.ZERO, -1.0, 16)
+				sleeve.material_override = gold_foil()
+			if top:
+				for k in 8:
+					var a := (k + 0.5) * TAU / 8.0
+					box(r, Vector3(cos(a) * 0.25, 0.46, sin(a) * 0.25), Vector3(0.22, 0.66, 0.02), Color("#59626d"), Vector3(0, -rad_to_deg(a), 0))
+				cylinder(r, Vector3(0, 0.88, 0), 0.1, 0.04, GREY, Vector3.ZERO, -1.0, 16)
+		"recycler":
+			# Imprimante à filament : un petit portique et sa bobine ; tri optique : une arche de lecture sur la trémie.
+			for corner in [Vector2(0.2, -0.4), Vector2(0.42, -0.4), Vector2(0.2, -0.16), Vector2(0.42, -0.16)]:
+				strut(r, Vector3(corner.x, 0.07, corner.y), Vector3(corner.x, 0.5, corner.y), 0.015, GOLD)
+			box(r, Vector3(0.31, 0.5, -0.28), Vector3(0.26, 0.03, 0.28), GOLD)
+			box(r, Vector3(0.31, 0.43, -0.28), Vector3(0.07, 0.1, 0.07), DARK)
+			box(r, Vector3(0.31, 0.13, -0.28), Vector3(0.14, 0.1, 0.14), Color("#d9c7a3"))
+			cylinder(r, Vector3(0.31, 0.6, -0.28), 0.09, 0.04, ORANGE, Vector3(90, 0, 0), -1.0, 14)
+			if top:
+				for x in [-0.34, 0.18]:
+					strut(r, Vector3(x, 0.5, 0), Vector3(x, 0.92, 0), 0.02, DARK)
+				box(r, Vector3(-0.08, 0.93, 0), Vector3(0.56, 0.06, 0.14), DARK)
+				box(r, Vector3(-0.08, 0.895, 0), Vector3(0.44, 0.01, 0.06), LIGHT, Vector3.ZERO, 2.4)
+		"antenna":
+			# Parabole de 70 mètres : une couronne qui agrandit le réflecteur ; liaison laser : un télescope émetteur.
+			var tilt := Vector3(32, 0, 0)
+			var axis := Basis.from_euler(Vector3(deg_to_rad(32.0), 0, 0)) * Vector3.UP
+			var hub := Vector3(0, 1.5, 0)
+			cylinder(r, hub + axis * 0.5, 1.26, 0.1, WHITE, tilt, 1.42, 32)
+			cylinder(r, hub + axis * 0.56, 1.42, 0.015, Color("#d9dde0"), tilt, -1.0, 32)
+			cylinder(r, Vector3(0, 0.5, 0), 0.9, 0.1, GOLD, Vector3.ZERO, -1.0, 24)
+			if top:
+				box(r, Vector3(-1.0, 0.25, 1.0), Vector3(0.44, 0.34, 0.44), WHITE)
+				cylinder(r, Vector3(-1.0, 0.68, 1.0), 0.13, 0.6, DARK, Vector3(20, 0, 15), -1.0, 16)
+				var beam_from := Vector3(-1.08, 0.96, 1.1)
+				light(r, beam_from, LIGHT, 0.06, 3.5)
+				var beam := strut(r, beam_from, beam_from + Vector3(-0.4, 1.5, 0.55), 0.012, LIGHT)
+				beam.material_override = material(LIGHT, 3.0)
+				beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"mass_driver":
+			# Bobines supraconductrices : anneaux lumineux et cuves cryogéniques ; rail allongé : il dépasse la dalle.
+			var low := Vector3(-1.2, 0.2, 1.1)
+			var high := Vector3(1.15, 1.45, -1.1)
+			var dir := (high - low).normalized()
+			for k in 7:
+				var at := low.lerp(high, (k + 0.5) / 7.0)
+				var glow := cylinder(r, at + dir * 0.06, 0.225, 0.025, LIGHT, Vector3.ZERO, -1.0, 16)
+				glow.basis = Basis(Quaternion(Vector3.UP, dir))
+				glow.material_override = material(LIGHT, 2.2)
+			for k in 2:
+				sphere(r, Vector3(-0.2 + k * 0.42, 0.3, -1.05), 0.2, Color("#dfe8ef"), Vector3.ONE, 0.0, false, 16)
+				cylinder(r, Vector3(-0.2 + k * 0.42, 0.3, -1.05), 0.205, 0.03, BLUE, Vector3.ZERO, -1.0, 16)
+			if top:
+				var far := high + dir * 1.0
+				for side in [-0.09, 0.09]:
+					var off: Vector3 = dir.cross(Vector3.UP).normalized() * side
+					strut(r, high + off, far + off, 0.035, GREY)
+				for k in 2:
+					var at := high.lerp(far, (k + 0.6) / 2.0)
+					var ring := cylinder(r, at, 0.2, 0.09, ORANGE if k == 0 else DARK, Vector3.ZERO, -1.0, 16)
+					ring.basis = Basis(Quaternion(Vector3.UP, dir))
+				strut(r, Vector3(1.3, 0.07, -1.3), high + dir * 0.35 - Vector3(0, 0.15, 0), 0.05, GREY)
+				light(r, far, Color("#ff6f61"), 0.04, 2.5)
+		"sub_dock":
+			# Sonar : un mât d'écoute et des ondes sur le bassin ; laboratoire de bord : un étage et un second engin.
+			strut(r, Vector3(-1.1, 0.25, -1.1), Vector3(-1.1, 1.0, -1.1), 0.03, GREY)
+			cylinder(r, Vector3(-1.1, 1.05, -1.1), 0.05, 0.08, WHITE, Vector3(0, 0, 60), 0.22, 16)
+			for radius in [0.35, 0.6]:
+				var wave := TorusMesh.new()
+				wave.inner_radius = radius - 0.012
+				wave.outer_radius = radius + 0.012
+				wave.rings = 28
+				wave.ring_segments = 4
+				var ripple := add(r, wave, Vector3(0.75, 0.105, -0.05), LIGHT)
+				ripple.material_override = material(LIGHT, 1.8)
+				ripple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if top:
+				box(r, Vector3(-1.1, 0.93, 0.8), Vector3(0.36, 0.34, 0.5), WHITE)
+				box(r, Vector3(-0.915, 0.95, 0.8), Vector3(0.01, 0.1, 0.36), Color("#9fd8ff"), Vector3.ZERO, 1.4)
+				box(r, Vector3(-1.1, 1.12, 0.8), Vector3(0.4, 0.04, 0.54), DARK)
+				cylinder(r, Vector3(0.45, 0.16, 0.85), 0.11, 0.6, GOLD, Vector3(0, 0, 90), -1.0, 14)
+				sphere(r, Vector3(0.75, 0.16, 0.85), 0.11, GOLD, Vector3.ONE, 0.0, false, 10)
+				sphere(r, Vector3(0.15, 0.16, 0.85), 0.11, GOLD, Vector3.ONE, 0.0, false, 10)
+				box(r, Vector3(0.5, 0.3, 0.85), Vector3(0.16, 0.1, 0.08), WHITE)
+		"ice_radar":
+			# Double fréquence : des mâts courts à tête dorée entre les grands ; réseau sismique : capteurs aux coins.
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var at := Vector3(sx * 0.475, 0.07, sz * 0.475)
+					strut(r, at, at + Vector3(0, 0.7, 0), 0.02, GREY)
+					box(r, at + Vector3(0, 0.7, 0), Vector3(0.34, 0.025, 0.025), GOLD)
+					box(r, at + Vector3(0, 0.7, 0), Vector3(0.025, 0.025, 0.34), GOLD)
+			if top:
+				for sx in [-1.0, 1.0]:
+					for sz in [-1.0, 1.0]:
+						var at := Vector3(sx * 1.28, 0.07, sz * 1.28)
+						sphere(r, at, 0.13, WHITE, Vector3(1, 0.7, 1), 0.0, true, 12)
+						strut(r, at + Vector3(0, 0.02, 0), Vector3(sx * 0.3, 0.1, sz * 0.3), 0.012, ORANGE)
+				cylinder(r, Vector3(0, 1.15, 0), 0.03, 0.55, GREY, Vector3.ZERO, -1.0, 8)
+				light(r, Vector3(0, 1.45, 0), ORANGE, 0.045, 3.0)
+		"astro_lab":
+			# Spectromètre de masse : un grand module à coiffe dorée ; microscope : une galerie et un dôme d'observation.
+			var a := PI / 6.0 + TAU / 6.0
+			var side := Vector3(cos(a) * 1.08, 0.3, sin(a) * 1.08)
+			cylinder(r, side, 0.24, 0.48, WHITE, Vector3.ZERO, -1.0, 16)
+			var hood := cylinder(r, side + Vector3(0, 0.3, 0), 0.25, 0.12, GOLD, Vector3.ZERO, 0.12, 16)
+			hood.material_override = gold_foil()
+			strut(r, side * 0.55, side * 0.8, 0.07, GREY)
+			if top:
+				cylinder(r, Vector3(0, 0.36, 0), 0.86, 0.05, BLUE, Vector3.ZERO, -1.0, 28)
+				cylinder(r, Vector3(0, 0.95, 0), 0.22, 0.14, WHITE, Vector3.ZERO, -1.0, 16)
+				sphere(r, Vector3(0, 1.02, 0), 0.2, Color(0.78, 0.9, 0.95), Vector3.ONE, 0.0, true, 16)
+				for k in 3:
+					var b := k * TAU / 3.0 + PI / 2.0
+					light(r, Vector3(cos(b) * 0.86, 0.42, sin(b) * 0.86), LIGHT, 0.035, 2.5)
+
+
 # ---------- Personnages et véhicules ----------
 
 static func capsule() -> Node3D:
@@ -1029,12 +1318,13 @@ static var _baked := {}
 ## Modèle fusionné d'un module, mis en cache : les modules identiques partagent leurs maillages, et
 ## une pose ne reconstruit plus toute la colonie. Le maillage opaque reçoit des niveaux de détail :
 ## vu de loin, le moteur dessine une version simplifiée (et ses ombres aussi).
-static func baked_building(building_id: String) -> Node3D:
-	if not _baked.has(building_id):
-		var model := bake(building(building_id))
-		_baked[building_id] = _spec(model)
+static func baked_building(building_id: String, level := 1) -> Node3D:
+	var key := building_id if level <= 1 else "%s#%d" % [building_id, level]
+	if not _baked.has(key):
+		var model := bake(building(building_id, level))
+		_baked[key] = _spec(model)
 		model.free()
-	return _from_spec(_baked[building_id])
+	return _from_spec(_baked[key])
 
 
 ## Description d'un modèle fusionné (maillages, ombres, pièces mobiles) : le cache garde des

@@ -66,6 +66,8 @@ var _dust: CPUParticles3D
 var _motes: CPUParticles3D
 var _noise: FastNoiseLite
 var _storm_level := 0.0
+## Niveau de chaque module au dernier affichage (pour animer une amélioration).
+var _levels: Array[int] = []
 var _sky_timer := 0.0
 var _devil_timer := 12.0
 var _rng := RandomNumberGenerator.new()
@@ -249,7 +251,7 @@ func _rebuild_buildings() -> void:
 	for i in _engine.state.buildings.size():
 		var def := _engine.def_of(i)
 		var model_id := "garage_empty" if def.id == "garage" and not _engine.state.expedition.is_empty() else def.id
-		var node := ModelBuilder.bake(_corridor(i)) if def.id == "link" else ModelBuilder.baked_building(model_id)
+		var node := ModelBuilder.bake(_corridor(i)) if def.id == "link" else ModelBuilder.baked_building(model_id, _engine.level_of(i))
 		node.position = footprint_center(_engine.cell_of(i), def.size)
 		add_child(node)
 		_building_nodes.append(node)
@@ -258,12 +260,16 @@ func _rebuild_buildings() -> void:
 			light = ModelBuilder.sphere(node, Vector3(def.size.x * 0.32, _model_height(node) + 0.08, def.size.y * 0.32), 0.045, Color.GREEN, Vector3.ONE, 1.2)
 			light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_lights.append(light)
-		for k in _engine.level_of(i) - 1:
-			var mark := ModelBuilder.box(node, Vector3(-def.size.x * 0.32 + k * 0.16, _model_height(node) + 0.1, def.size.y * 0.32),
-					Vector3(0.09, 0.09, 0.09), SYNERGY_GOLD, Vector3(45, 45, 0), 1.6)
-			mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_info_marker(mark)
 		node.set_meta("top", _model_height(node))
+	# Un module vient d'être amélioré : il se regonfle avec un nuage de poussière (son modèle a changé).
+	var levels: Array[int] = []
+	for i in _engine.state.buildings.size():
+		levels.append(_engine.level_of(i))
+	if levels.size() == _levels.size():
+		for i in levels.size():
+			if levels[i] > _levels[i]:
+				_grow_in(_building_nodes[i])
+	_levels = levels
 	_life.rebuild(_building_nodes)
 	_rebuild_connectors()
 	_rebuild_walk_cells()
@@ -301,6 +307,13 @@ static func _model_height(node: Node3D) -> float:
 		var m: MeshInstance3D = mesh_node
 		top = maxf(top, (m.transform * m.get_aabb()).end.y)
 	return top
+
+
+func _grow_in(node: Node3D) -> void:
+	node.scale = Vector3(0.82, 0.7, 0.82)
+	var tween := node.create_tween()
+	tween.tween_property(node, "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_dust_puff(node.position, 1.0)
 
 
 func _drop_in(node: Node3D) -> void:
