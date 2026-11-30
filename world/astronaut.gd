@@ -34,35 +34,52 @@ func _init(role := "") -> void:
 	_hips.position.y = 0.14
 	add_child(_hips)
 
-	_left_leg = _limb(_hips, Vector3(-0.032, 0, 0), 0.03, 0.13, WHITE)
-	_right_leg = _limb(_hips, Vector3(0.032, 0, 0), 0.03, 0.13, WHITE)
+	# Bassin : les jambes s'y emboîtent (leur pivot est à l'intérieur), aucune fente même en pleine foulée.
+	_capsule(_hips, Vector3(0, 0.03, 0), 0.06, 0.12, WHITE).rotation_degrees.z = 90.0
+	ModelBuilder.cylinder(_hips, Vector3(0, 0.055, 0), 0.066, 0.02, DARK)
+	_left_leg = _limb(_hips, Vector3(-0.034, 0.03, 0), 0.033, 0.15, WHITE)
+	_right_leg = _limb(_hips, Vector3(0.034, 0.03, 0), 0.033, 0.15, WHITE)
 	for leg in [_left_leg, _right_leg]:
-		ModelBuilder.box(leg, Vector3(0, -0.135, 0.012), Vector3(0.05, 0.035, 0.075), DARK)
+		# Genouillère, puis botte large à semelle sombre.
+		ModelBuilder.box(leg, Vector3(0, -0.075, 0.028), Vector3(0.04, 0.035, 0.014), SUIT_SHADE)
+		ModelBuilder.box(leg, Vector3(0, -0.14, 0.012), Vector3(0.062, 0.05, 0.088), SUIT_SHADE)
+		ModelBuilder.box(leg, Vector3(0, -0.161, 0.012), Vector3(0.066, 0.012, 0.092), DARK)
 
 	# Torse, bande de couleur, panneau de contrôle.
-	_capsule(_hips, Vector3(0, 0.1, 0), 0.062, 0.17, WHITE)
-	ModelBuilder.cylinder(_hips, Vector3(0, 0.07, 0), 0.064, 0.025, accent)
-	ModelBuilder.box(_hips, Vector3(0, 0.12, 0.058), Vector3(0.05, 0.035, 0.015), DARK)
-	ModelBuilder.sphere(_hips, Vector3(0.012, 0.125, 0.067), 0.006, Color("#5be49b"), Vector3.ONE, 3.0)
-	# Sac de survie et antenne.
-	ModelBuilder.box(_hips, Vector3(0, 0.12, -0.065), Vector3(0.1, 0.13, 0.05), SUIT_SHADE)
-	ModelBuilder.cylinder(_hips, Vector3(0.035, 0.22, -0.075), 0.004, 0.09, DARK)
+	_capsule(_hips, Vector3(0, 0.115, 0), 0.066, 0.16, WHITE)
+	ModelBuilder.cylinder(_hips, Vector3(0, 0.085, 0), 0.068, 0.025, accent)
+	ModelBuilder.box(_hips, Vector3(0, 0.13, 0.06), Vector3(0.055, 0.04, 0.018), DARK)
+	ModelBuilder.sphere(_hips, Vector3(0.014, 0.136, 0.07), 0.006, Color("#5be49b"), Vector3.ONE, 3.0)
+	ModelBuilder.sphere(_hips, Vector3(-0.012, 0.136, 0.07), 0.005, Color("#ff6f61"), Vector3.ONE, 2.0)
+	# Sac de survie, ses sangles et son antenne.
+	ModelBuilder.box(_hips, Vector3(0, 0.125, -0.07), Vector3(0.11, 0.15, 0.06), SUIT_SHADE)
+	ModelBuilder.box(_hips, Vector3(0, 0.2, -0.07), Vector3(0.09, 0.02, 0.05), DARK)
+	for x in [-0.04, 0.04]:
+		ModelBuilder.box(_hips, Vector3(x, 0.15, 0.02), Vector3(0.014, 0.09, 0.105), DARK)
+	ModelBuilder.cylinder(_hips, Vector3(0.04, 0.245, -0.085), 0.004, 0.09, DARK)
+	ModelBuilder.sphere(_hips, Vector3(0.04, 0.292, -0.085), 0.007, accent, Vector3.ONE, 2.0)
 
-	_left_arm = _limb(_hips, Vector3(-0.078, 0.165, 0), 0.024, 0.12, WHITE)
-	_right_arm = _limb(_hips, Vector3(0.078, 0.165, 0), 0.024, 0.12, WHITE)
+	# Épaules : une rotule fixe sur le torse, dans laquelle le bras pivote.
+	for x in [-0.074, 0.074]:
+		ModelBuilder.sphere(_hips, Vector3(x, 0.168, 0), 0.034, WHITE)
+	_left_arm = _limb(_hips, Vector3(-0.082, 0.168, 0), 0.026, 0.13, WHITE)
+	_right_arm = _limb(_hips, Vector3(0.082, 0.168, 0), 0.026, 0.13, WHITE)
 	for arm in [_left_arm, _right_arm]:
-		ModelBuilder.sphere(arm, Vector3(0, -0.125, 0), 0.022, DARK)
-		ModelBuilder.cylinder(arm, Vector3(0, -0.03, 0), 0.026, 0.02, accent)
+		ModelBuilder.cylinder(arm, Vector3(0, -0.045, 0), 0.028, 0.022, accent)
+		ModelBuilder.cylinder(arm, Vector3(0, -0.105, 0), 0.029, 0.014, DARK)
+		ModelBuilder.sphere(arm, Vector3(0, -0.13, 0), 0.027, SUIT_SHADE)
 
+	# Col du casque : il raccorde la tête au torse.
+	ModelBuilder.cylinder(_hips, Vector3(0, 0.198, 0), 0.05, 0.03, DARK)
 	# Casque : coque blanche, visière dorée réfléchissante, liseré de couleur.
 	_head = Node3D.new()
-	_head.position.y = 0.235
+	_head.position.y = 0.262
 	_hips.add_child(_head)
-	ModelBuilder.sphere(_head, Vector3.ZERO, 0.068, WHITE)
-	var visor := ModelBuilder.sphere(_head, Vector3(0, 0.005, 0.03), 0.056, Color("#e0a93a"), Vector3(1.0, 0.82, 0.75))
+	ModelBuilder.sphere(_head, Vector3.ZERO, 0.072, WHITE)
+	var visor := ModelBuilder.sphere(_head, Vector3(0, 0.004, 0.032), 0.06, Color("#e0a93a"), Vector3(1.0, 0.8, 0.75))
 	visor.material_override = ModelBuilder.material(Color("#e0a93a"), 0.15, 0.85)
-	ModelBuilder.cylinder(_head, Vector3(0, 0.0, 0), 0.07, 0.012, accent, Vector3(90, 0, 0))
-	ModelBuilder.sphere(_head, Vector3(-0.055, 0.035, 0.0), 0.012, Color("#fff4c0"), Vector3.ONE, 3.0)
+	ModelBuilder.cylinder(_head, Vector3(0, 0.0, 0), 0.074, 0.012, accent, Vector3(90, 0, 0))
+	ModelBuilder.sphere(_head, Vector3(-0.06, 0.036, 0.0), 0.012, Color("#fff4c0"), Vector3.ONE, 3.0)
 
 	for node in find_children("*", "GeometryInstance3D", true, false):
 		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
