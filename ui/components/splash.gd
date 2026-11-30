@@ -4,8 +4,12 @@ extends Control
 ## et le nom du studio. Émet `done` après MIN secondes, une fois `ready_to_go` vrai ; un toucher l'abrège.
 
 signal done
+## Le logo a fini de se dessiner : l'image est fixe, le chargement lourd peut commencer sans saccade visible.
+signal drawn
 
 const MIN := 2.6
+## Fin de l'animation du logo (le trait doré, dernier élément, s'arrête à 1,6 s).
+const DRAWN := 1.7
 const AMBER := Color("e0a050")
 const CREAM := Color("f4e2b8")
 const DARK := Color("0b0906")
@@ -14,6 +18,7 @@ var ready_to_go := false
 var _t := 0.0
 var _out := -1.0
 var _skip := false
+var _drawn := false
 var _font: Font
 var _glow: GradientTexture2D
 
@@ -42,6 +47,9 @@ func _gui_input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	# Une image très longue (chargement derrière) ne doit pas faire sauter l'animation.
 	_t += minf(dt, 0.05)
+	if not _drawn and _t >= DRAWN:
+		_drawn = true
+		drawn.emit()
 	if _out < 0 and ready_to_go and (_t > MIN or (_skip and _t > 0.6)):
 		_out = _t
 	if _out >= 0 and _t - _out > 0.45:

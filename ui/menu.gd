@@ -32,8 +32,9 @@ func _ready() -> void:
 		GameManager.splash_shown = true
 		splash = Splash.new()
 		add_child(splash)
-		await get_tree().process_frame
-		await get_tree().process_frame
+		# Le logo se dessine d'abord, seul à l'écran : la colonie de démonstration ne se prépare qu'ensuite,
+		# sur une image fixe, pour que son chargement ne fasse pas saccader l'animation.
+		await splash.drawn
 	_build_background()
 	_build_layout()
 	AudioManager.set_world("mars")
@@ -43,6 +44,9 @@ func _ready() -> void:
 	if splash != null:
 		move_child(splash, -1)
 		splash.done.connect(splash.queue_free)
+		# Quelques images pour que le monde 3D compile ses matériaux derrière le logo, avant le fondu.
+		for i in 20:
+			await get_tree().process_frame
 		splash.ready_to_go = true
 
 
