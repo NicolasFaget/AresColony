@@ -36,6 +36,8 @@ func _ready() -> void:
 	_clock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_network = _icon_button("planet", func() -> void: network_requested.emit())
 	_network.add_theme_color_override("icon_normal_color", Palette.MONEY)
+	_network.name = "Reseau"
+	_network.tooltip_text = Tr.t("Réseau de colonies")
 	_play = _icon_button("pause", func() -> void:
 		var engine := GameManager.engine
 		engine.set_speed(0 if engine.state.speed > 0 else _last_speed))
@@ -43,7 +45,13 @@ func _ready() -> void:
 		var engine := GameManager.engine
 		var index := SPEED_STEPS.find(maxi(engine.state.speed, 1))
 		engine.set_speed(SPEED_STEPS[(index + 1) % SPEED_STEPS.size()]))
+	_play.name = "Pause"
+	_play.tooltip_text = Tr.t("Pause ou reprise")
+	_speed.name = "Vitesse"
+	_speed.tooltip_text = Tr.t("Vitesse du temps")
 	var menu := _icon_button("menu", func() -> void: settings_requested.emit())
+	menu.name = "Menu"
+	menu.tooltip_text = Tr.t("Menu")
 	menu.add_theme_color_override("icon_normal_color", Palette.TEXT_MUTED)
 	var gap := Control.new()
 	gap.custom_minimum_size.x = 6

@@ -19,7 +19,7 @@ const TUTORIAL := [
 	{ "id": "research_moxie", "tab": TAB_RESEARCH, "target": "moxie",
 		"text": "Vos réserves d'oxygène ne tiendront que quelques sols. Lancez la recherche « Électrolyse du CO₂ »." },
 	{ "id": "wait_moxie", "tab": TAB_RESEARCH, "target": "moxie",
-		"text": "La recherche prend un demi-sol. Astuce : accélérez le temps avec ▶▶ en haut." },
+		"text": "La recherche prend un demi-sol. Astuce : accélérez le temps avec le bouton « ×1 », en haut à droite." },
 	{ "id": "build_moxie", "tab": TAB_BUILD, "target": "moxie",
 		"text": "Construisez un électrolyseur de CO₂ collé à l'atterrisseur : il fabrique l'oxygène avec l'air de Mars." },
 	{ "id": "build_solar", "tab": TAB_BUILD, "target": "solar",
@@ -156,6 +156,15 @@ static func forecast(engine: ColonyEngine) -> Dictionary:
 	return result
 
 
+## Ce qu'une base déserte doit attendre : le prochain vaisseau de la Terre, ou une cargaison du réseau.
+static func _deserted_advice(engine: ColonyEngine) -> String:
+	if engine.planet_id() == "mars" and engine.recruits_left() > 0:
+		var wait := maxf(0.0, engine.state.next_resupply - engine.state.sol)
+		return Tr.t("Les machines vitales tournent seules. Un vaisseau de la Terre arrive dans %s sol%s avec de nouveaux colons : d'ici là, raccordez de quoi produire de l'eau et de l'oxygène.") % [
+				NumberFormatter.format(wait), "s" if wait >= 2.0 else ""]
+	return Tr.t("Les machines vitales tournent seules. Envoyez de nouveaux colons par cargaison depuis une autre colonie.")
+
+
 ## Alertes, de la plus urgente à la moins urgente :
 ## { "level": "danger" | "warning", "resource", "title", "advice", "tab", "target" }.
 static func alerts(engine: ColonyEngine) -> Array[Dictionary]:
@@ -163,7 +172,7 @@ static func alerts(engine: ColonyEngine) -> Array[Dictionary]:
 	if engine.state.colonists.is_empty():
 		list.append({ "level": "danger", "resource": ColonyContent.OXYGEN, "sols": 0.0,
 			"title": Tr.t("Base déserte : les machines sont à l'arrêt"),
-			"advice": Tr.t("Plus personne à bord. Il faut de nouveaux colons : un vaisseau de la Terre, ou une cargaison envoyée par une autre colonie."),
+			"advice": _deserted_advice(engine),
 			"tab": TAB_COLONY, "target": "" })
 		return list
 	var days := forecast(engine)
@@ -215,8 +224,8 @@ static func alerts(engine: ColonyEngine) -> Array[Dictionary]:
 	if isolated > 0:
 		list.append({ "level": "warning", "resource": "", "sols": INF,
 			"title": (Tr.t("%d modules isolés") % isolated) if isolated > 1 else Tr.t("1 module isolé"),
-			"advice": Tr.t("Un module ne fonctionne que s'il est relié à l'atterrisseur. Posez des conduites."),
-			"tab": TAB_BUILD, "target": "link" })
+			"advice": Tr.t("Un module ne fonctionne que s'il touche un module relié à l'atterrisseur. Touchez ici : le jeu vous y emmène, conduite en main."),
+			"tab": TAB_BUILD, "target": "isolated" })
 
 	if engine.state.era >= 3 and (engine.is_flare() or engine.flare_soon()):
 		var exposed := maxi(0, engine.state.colonists.size() - engine.shelter_capacity())

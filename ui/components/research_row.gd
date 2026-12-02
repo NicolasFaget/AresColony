@@ -86,6 +86,11 @@ func refresh() -> void:
 			UiFx.font_color(_status, Palette.TEXT_MUTED)
 			var can := engine.state.research_active.is_empty() and engine.state.amount(ColonyContent.DATA) >= research.cost
 			_button.disabled = not can
+			# Bouton grisé : dire pourquoi (une seule recherche à la fois, ou pas assez de données).
+			if not engine.state.research_active.is_empty():
+				_status.text = Tr.t("Une seule recherche à la fois : attendez la fin de celle en cours.")
+			elif not can:
+				_status.text = Tr.t("Il manque %s données.") % NumberFormatter.format(ceilf(research.cost - engine.state.amount(ColonyContent.DATA)))
 
 
 func _on_start() -> void:

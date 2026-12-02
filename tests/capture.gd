@@ -335,6 +335,46 @@ func _run() -> void:
 			main = await _open_main()
 			_close_modals(main)
 			await _shot("E1_apres_vue_espace")
+		"placement":
+			# Mode placement : cases vertes (raccordées), jaunes (glace isolée), fantôme sur une case possible.
+			ColonyBot.play(engine, 6.0)
+			engine.state.research_done.append("ice")
+			engine.state.resources[ColonyContent.MATERIALS] = 300.0
+			engine.state.speed = 0
+			main = await _open_main()
+			_close_modals(main)
+			main._start_placement("solar")
+			await _shot("P1_panneau")
+			main._confirm_placement()
+			await _shot("P2_panneau_pose")
+			main._stop_placement()
+			main._go_to(0, "extractor")
+			await _frames(60)
+			main._start_placement("extractor")
+			await _shot("P3_extracteur")
+			main._stop_placement()
+			# Un panneau posé loin de tout : le jeu prévient, puis l'alerte y ramène, conduite en main.
+			main._start_placement("solar")
+			var far := Vector2i(-1, -1)
+			for y in ColonyMap.SIZE:
+				for x in ColonyMap.SIZE:
+					var cell := Vector2i(x, y)
+					if far.x < 0 and engine.placement_problem("solar", cell).is_empty() and not engine.would_connect("solar", cell) 							and Vector2(cell).distance_to(Vector2(engine.map.lander_cell)) < 7.0 and Vector2(cell).distance_to(Vector2(engine.map.lander_cell)) > 4.5:
+						far = cell
+			main._world.move_ghost(far)
+			main._world.rig.focus(Vector3(far.x, 0, far.y), 0.01)
+			await _frames(10)
+			main._confirm_placement()
+			await _shot("P4_confirmation_isole")
+			_close_modals(main)
+			main._isolated_ok = true
+			await _frames(4)
+			main._confirm_placement()
+			main._stop_placement()
+			await _frames(10)
+			main._go_to(0, "isolated")
+			await _frames(60)
+			await _shot("P5_vers_module_isole")
 		"ameliorations":
 			ColonyBot.play(engine, 30.0)
 			engine.state.speed = 0

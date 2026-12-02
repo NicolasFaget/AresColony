@@ -53,6 +53,8 @@ const STORM_SOLAR := 0.2
 const STORM_WARNING_SOLS := 1.0
 const RESUPPLY_INTERVAL := 8.0
 const RESUPPLY_MATERIALS := 120.0
+## Sols de réserves vitales qu'un vaisseau de recrues garantit à l'arrivée.
+const RECRUIT_RESERVE_SOLS := 2.0
 ## Hors-ligne : le temps s'écoule plus lentement (un sol toutes les 20 minutes), 8 h au plus.
 const OFFLINE_SECONDS_PER_SOL := 1200.0
 const OFFLINE_CAP_SECONDS := 8.0 * 3600.0
@@ -499,6 +501,15 @@ func average_flows(real := false) -> Dictionary:
 	return flows
 
 
+## Machine vitale : elle produit de l'oxygène, de l'eau ou de la nourriture. Automatique, elle tourne
+## même dans une base déserte, pour que de nouveaux colons puissent y vivre.
+static func is_vital(def: Defs.Building) -> bool:
+	for r: String in def.outputs:
+		if r in ColonyContent.VITAL:
+			return true
+	return false
+
+
 ## Grand chantier de ce monde ("" s'il n'y en a pas).
 func wonder_id() -> String:
 	for def: Defs.Building in building_defs.values():
@@ -522,7 +533,7 @@ func building_status(index: int) -> Dictionary:
 		return { "ok": false, "text": Tr.t("Non raccordé : collez-le à un module relié à l'atterrisseur.") }
 	if is_broken(index):
 		return { "ok": false, "text": Tr.t("En panne : réparez-le (%s matériaux).") % NumberFormatter.format(repair_cost(index)[ColonyContent.MATERIALS]) }
-	if deserted_stops and state.colonists.is_empty() and not def.inputs.is_empty():
+	if deserted_stops and state.colonists.is_empty() and not def.inputs.is_empty() and not is_vital(def):
 		return { "ok": false, "text": Tr.t("À l'arrêt : plus personne pour le faire tourner.") }
 	if _idle[index]:
 		return { "ok": true, "text": Tr.t("En veille : stockage plein, il ne consomme rien.") }
@@ -731,13 +742,23 @@ func research_state(research_id: String) -> String:
 # ---------- Construction ----------
 
 ## Raison pour laquelle le module ne peut pas être posé là, ou "" s'il peut l'être.
-func placement_problem(def_id: String, cell: Vector2i) -> String:
+## `ignore_cost` : ne tient pas compte du prix (pour montrer où le module pourrait aller).
+func placement_problem(def_id: String, cell: Vector2i, ignore_cost := false) -> String:
 	var def: Defs.Building = building_defs.get(def_id)
 	if def == null or def.fixed:
 		return Tr.t("Module inconnu.")
 	if not is_unlocked(def):
 		return Tr.t("Recherche nécessaire : %s.") % Tr.t(research_defs[def.research].name)
 	var ice := 0
+	var needs_ice: bool = def.requires_tile == ColonyMap.Tile.ICE and not (def.id == "extractor" and planet().ice_everywhere)
+	if needs_ice:
+		# La raison qui aide le joueur d'abord : hors de la glace, peu importe que la case soit prise ou rocheuse.
+		var under := 0
+		for c in _footprint(cell, def.size):
+			if map.in_bounds(c) and map.tile_at(c) == ColonyMap.Tile.ICE:
+				under += 1
+		if under < 2:
+			return Tr.t("À poser sur une plaque de glace (au moins 2 cases).")
 	for c in _footprint(cell, def.size):
 		if not map.in_bounds(c):
 			return Tr.t("Hors du cratère.")
@@ -747,7 +768,7 @@ func placement_problem(def_id: String, cell: Vector2i) -> String:
 			return Tr.t("Emplacement déjà occupé.")
 		if map.tile_at(c) == ColonyMap.Tile.ICE:
 			ice += 1
-	if def.requires_tile == ColonyMap.Tile.ICE and ice < 2 and not (def.id == "extractor" and planet().ice_everywhere):
+	if needs_ice and ice < 2:
 		return Tr.t("À poser sur une plaque de glace (au moins 2 cases).")
 	if planet().forbidden.has(def.id):
 		return Tr.t(planet().forbidden[def.id])
@@ -758,9 +779,27 @@ func placement_problem(def_id: String, cell: Vector2i) -> String:
 			return Tr.t("Un seul grand chantier par colonie.")
 	if def.id == "erv" and _count_of("erv") > 0:
 		return Tr.t("Un seul véhicule de retour suffit.")
-	if state.amount(ColonyContent.MATERIALS) < def.cost:
+	if not ignore_cost and state.amount(ColonyContent.MATERIALS) < def.cost:
 		return Tr.t("Matériaux insuffisants (%s nécessaires).") % NumberFormatter.format(def.cost)
 	return ""
+
+
+## Case la plus proche de `near` où le module peut se poser (sans compter son prix) : raccordée de
+## préférence, isolée sinon. (-1, -1) s'il n'y en a aucune.
+func best_cell(def_id: String, near: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	for y in ColonyMap.SIZE:
+		for x in ColonyMap.SIZE:
+			var cell := Vector2i(x, y)
+			if not placement_problem(def_id, cell, true).is_empty():
+				continue
+			# Une case isolée ne l'emporte que s'il n'y a aucune case raccordée.
+			var score := Vector2(cell).distance_to(Vector2(near)) + (0.0 if would_connect(def_id, cell) else 1000.0)
+			if score < best_score:
+				best_score = score
+				best = cell
+	return best
 
 
 ## Le module serait-il raccordé s'il était posé là ?
@@ -916,7 +955,7 @@ func _step(ds: float) -> void:
 		if not _connected[i] or is_broken(i):
 			continue
 		var def := _defs[i]
-		if not def.inputs.is_empty() and (deserted or _outputs_full(def, full)):
+		if not def.inputs.is_empty() and ((deserted and not is_vital(def)) or _outputs_full(def, full)):
 			_idle[i] = true
 			continue
 		if def.inputs.is_empty():
@@ -1195,6 +1234,13 @@ func _events(ds: float) -> void:
 			state.recruits_sent += 1
 			_arrive(member)
 			arrived.append(member[0])
+		if not arrived.is_empty():
+			# Le vaisseau apporte de quoi faire vivre l'équipage deux sols, si la base en manque.
+			var needs := colonist_needs()
+			for r in ColonyContent.VITAL:
+				var reserve: float = needs[r] * state.colonists.size() * RECRUIT_RESERVE_SOLS
+				if state.amount(r) < reserve:
+					_add(r, reserve - state.amount(r))
 		if supplies or rescue or not arrived.is_empty():
 			resupply_arrived.emit({ "materials": materials, "food": food, "colonists": arrived,
 					"last": state.resupply_count == RESUPPLY_LIMIT, "rescue": rescue })

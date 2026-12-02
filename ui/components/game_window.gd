@@ -121,10 +121,8 @@ func _build_tab(index: int, group: ButtonGroup) -> Button:
 	button.button_up.connect(UiFx.press_out.bind(icon))
 	button.pressed.connect(func() -> void:
 		AudioManager.play("tab")
-		# Toucher l'onglet déjà ouvert referme le panneau.
-		if not collapsed and index == current:
-			toggle_collapsed()
-			return
+		# Retoucher l'onglet ouvert le laisse ouvert (la liste remonte en haut) : on le replie par sa poignée.
+		# Le refermer ici surprenait : le joueur se retrouvait sur la colonie sans l'avoir voulu.
 		select(index)
 		if collapsed:
 			toggle_collapsed()

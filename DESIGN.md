@@ -34,8 +34,13 @@ Reste avant publication : fiche Google Play, signature, politique de confidentia
   dans `_upgrade`), en rapport avec le nom de l'amélioration (second étage, cuve de plus, parabole agrandie…).
   Plus de points dorés au-dessus des modules ; le module se regonfle quand on l'améliore. La fenêtre d'un
   module montre sa vignette à son niveau. Capture : scénario `niveaux`.
-- Base déserte : sans colon, les machines à entrées s'arrêtent et aucun objectif ne s'accomplit, jusqu'à
-  l'arrivée de nouveaux colons (`ColonyEngine.deserted_stops`, coupé par les tests de production pure).
+- Base déserte : sans colon, les machines vitales (celles qui produisent oxygène, eau ou nourriture,
+  `ColonyEngine.is_vital`) tournent seules ; les autres s'arrêtent et aucun objectif ne s'accomplit. Les recrues
+  arrivent avec deux sols de réserves (`RECRUIT_RESERVE_SOLS`), pour que la base puisse se relever.
+- Placement (suite au test simulé de décembre 2026) : les cases possibles sont colorées (vert : raccordé ;
+  jaune : glace encore isolée), le fantôme part de la case possible la plus proche (`ColonyEngine.best_cell`),
+  un module isolé demande confirmation une fois, et l'alerte « module isolé » mène au module, conduite en main.
+  Pendant un placement, ni fiche de découverte ni message de la Terre.
 - Captures d'écran (avec fenêtre) :
   `godot --path . --resolution 720x1400 -s tests/capture.gd -- --save=capture --out=<dossier> --scenario=<nom>`
   avec `menu`, `debut`, `milieu`, `synergies`, `fiches`, `ameliorations`, `entretien`, `ere2`, `ere3`,

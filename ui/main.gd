@@ -39,6 +39,8 @@ var _discoveries: Array[String] = []
 var _discovery: DiscoveryScreen
 var _placement_confirm: Button
 var _placing := ""
+## Le joueur a déjà accepté de poser un module isolé pendant ce placement (on ne redemande pas).
+var _isolated_ok := false
 
 # Gestes sur le monde.
 var _touches := {}
@@ -390,8 +392,38 @@ func _go_to(tab: int, target: String) -> void:
 	if target == "dilemma":
 		_show_dilemma()
 		return
+	if target == "isolated":
+		_connect_isolated()
+		return
 	_select_tab(tab)
 	_pages[tab].highlight(target)
+	# Extracteur : la liste montre le module, la carte montre la glace la plus proche de la base.
+	if target == "extractor" and _engine.state.research_done.has("ice"):
+		var lander := Vector2(_engine.map.lander_cell)
+		var nearest := Vector2i(-1, -1)
+		for cell in _engine.map.ice_cells():
+			if nearest.x < 0 or Vector2(cell).distance_to(lander) < Vector2(nearest).distance_to(lander):
+				nearest = cell
+		if nearest.x >= 0:
+			_world.rig.focus(Vector3(nearest.x + 0.5, 0.0, nearest.y + 0.5))
+
+
+## Mène au premier module isolé, une conduite en main, posée sur la case raccordée la plus proche de lui.
+func _connect_isolated() -> void:
+	for i in _engine.state.buildings.size():
+		if _engine.is_linked(i):
+			continue
+		var cell := _engine.cell_of(i)
+		var target := ColonyWorld.footprint_center(cell, _engine.def_of(i).size)
+		_start_placement("link")
+		var spot := _engine.best_cell("link", cell)
+		if spot.x >= 0:
+			_world.move_ghost(spot)
+			# La vue se cale entre le module isolé et la conduite proposée : on voit le chemin à tracer.
+			target = (target + Vector3(spot.x + 0.5, 0.0, spot.y + 0.5)) / 2.0
+		_world.rig.focus(target)
+		_news.post(Tr.t("%s est isolé : posez des conduites, case après case, des cases vertes jusqu'à lui.") % Tr.t(_engine.def_of(i).name))
+		return
 
 
 func _show_page(index: int) -> void:
@@ -419,6 +451,7 @@ func _select_tab(index: int) -> void:
 func _start_placement(def_id: String) -> void:
 	AudioManager.play("click")
 	_placing = def_id
+	_isolated_ok = false
 	if not _window.collapsed:
 		_window.toggle_collapsed()
 	_placement_bar.visible = true
@@ -431,6 +464,8 @@ func _stop_placement() -> void:
 	_placing = ""
 	_world.stop_placement()
 	_placement_bar.visible = false
+	# Les fiches et messages retenus pendant la pose peuvent s'afficher.
+	_next_discovery.call_deferred()
 	if _window.collapsed:
 		_window.toggle_collapsed()
 	_layout_changed.call_deferred()
@@ -462,11 +497,27 @@ func _refresh_placement() -> void:
 
 
 func _confirm_placement() -> void:
-	if _engine.place(_placing, _world.ghost_cell()):
+	var cell := _world.ghost_cell()
+	var def: Defs.Building = _engine.building_defs[_placing]
+	# Un module isolé ne produit rien : on le dit une fois, avant de dépenser les matériaux.
+	if not _isolated_ok and _engine.placement_problem(_placing, cell).is_empty() and not _engine.would_connect(_placing, cell):
+		Modal.open(_modal_layer, {
+			"icon": "warning", "title": Tr.t("Module isolé"),
+			"body": Tr.t("Posé ici, ce module ne touchera aucun module relié à l'atterrisseur : il ne produira rien tant que vous ne l'aurez pas raccordé avec des conduites.\n\nLes cases vertes sont déjà raccordées."),
+			"confirm_text": Tr.t("Poser quand même"), "confirm_style": "GoldButton",
+			"on_confirm": func() -> void:
+				_isolated_ok = true
+				_confirm_placement(),
+			"cancel_text": Tr.t("Choisir une autre case"),
+		})
+		return
+	if _engine.place(_placing, cell):
 		AudioManager.play("build")
-		# On reste en mode placement pour enchaîner (conduites, panneaux...), une case plus loin.
-		var def: Defs.Building = _engine.building_defs[_placing]
-		_world.move_ghost(_world.ghost_cell() + Vector2i(def.size.x, 0))
+		UiFx.float_text(Tr.t("Posé !"), _placement_confirm.get_global_rect().get_center() - Vector2(0, 60), Palette.SUCCESS, 26)
+		_news.post(Tr.t("%s posé. Vous pouvez en poser un autre, ou toucher « Terminer ».") % Tr.t(def.name))
+		# On reste en mode placement pour enchaîner (conduites, panneaux...), sur la case possible la plus proche.
+		var next := _engine.best_cell(_placing, cell)
+		_world.move_ghost(next if next.x >= 0 else cell + Vector2i(def.size.x, 0))
 	else:
 		AudioManager.play("fail")
 		UiFx.shake(_placement_confirm)
@@ -661,7 +712,8 @@ func _show_intro() -> void:
 
 ## Montre le prochain message de la Terre, s'il y en a un et si rien d'autre n'occupe l'écran.
 func _check_story() -> void:
-	if _intro != null or _discovery != null or _modal_layer.get_child_count() > 0 or is_instance_valid(_solar):
+	if _intro != null or _discovery != null or _modal_layer.get_child_count() > 0 or is_instance_valid(_solar) \
+			or not _placing.is_empty():
 		return
 	var campaign := GameManager.campaign
 	var id := Story.next(campaign)
@@ -1538,7 +1590,7 @@ func _queue_discovery(card_id: String) -> void:
 
 
 func _next_discovery() -> void:
-	if _discovery != null or _discoveries.is_empty():
+	if _discovery != null or _discoveries.is_empty() or not _placing.is_empty():
 		return
 	var card: Defs.Card = _engine.cards[_discoveries.pop_front()]
 	_discovery = DiscoveryScreen.open(_modal_layer, card)
@@ -1580,7 +1632,7 @@ func _show_card(card_id: String) -> void:
 	var reward := _engine.read_card(card_id)
 	if reward > 0.0:
 		AudioManager.play("upgrade")
-		UiFx.float_text(Tr.t("+%d données") % int(reward), Vector2(size.x / 2.0, size.y * 0.5), Palette.resource_color(ColonyContent.DATA))
+		UiFx.float_text(Tr.t("+%d données") % int(reward), Vector2(size.x / 2.0, 150.0), Palette.resource_color(ColonyContent.DATA))
 
 
 ## Quiz d'une fiche : trois choix, une seule tentative, des données pour la bonne réponse.
@@ -1625,7 +1677,7 @@ func _quiz_block(card: Defs.Card) -> Control:
 				AudioManager.play("quiz_right" if good else "quiz_wrong")
 				show_result.call(i)
 				if good:
-					UiFx.float_text(Tr.t("+%d données") % int(ColonyEngine.QUIZ_REWARD), buttons[i].get_global_rect().get_center(),
+					UiFx.float_text(Tr.t("+%d données") % int(ColonyEngine.QUIZ_REWARD), Vector2(size.x / 2.0, 150.0),
 							Palette.resource_color(ColonyContent.DATA))
 				else:
 					UiFx.shake(buttons[i]))

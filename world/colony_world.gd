@@ -36,6 +36,8 @@ var _signature := ""
 var _ice_root: Node3D
 var _ice_visible := false
 var _grid: MeshInstance3D
+## Cases où le module en cours de placement peut se poser (voir _refresh_hints).
+var _hints: MultiMeshInstance3D
 var _ghost: Node3D
 var _ghost_def := ""
 var _ghost_cell := Vector2i(-1, -1)
@@ -272,6 +274,8 @@ func _rebuild_buildings() -> void:
 	_levels = levels
 	_life.rebuild(_building_nodes)
 	_rebuild_connectors()
+	if is_placing():
+		_refresh_hints()
 	_rebuild_walk_cells()
 	# Un module vient d'être posé : il tombe en place avec un nuage de poussière.
 	if _building_nodes.size() == previous + 1 and previous > 0 and _engine.state.buildings.back().id != "link":
@@ -567,8 +571,11 @@ func start_placement(def_id: String) -> void:
 	_ghost_pad.position.y = 0.03
 	_ghost.add_child(_ghost_pad)
 	_grid.visible = true
-	var center := rig.position
-	move_ghost(Vector2i(floori(center.x), floori(center.z)))
+	_refresh_hints()
+	# Le fantôme part de la case possible la plus proche du centre de la vue, jamais d'une case prise.
+	var center := Vector2i(floori(rig.position.x), floori(rig.position.z))
+	var start := _engine.best_cell(def_id, center)
+	move_ghost(start if start.x >= 0 else center)
 
 
 func stop_placement() -> void:
@@ -577,10 +584,55 @@ func stop_placement() -> void:
 		_ghost = null
 	_ghost_def = ""
 	_grid.visible = false
+	if _hints != null:
+		_hints.visible = false
 
 
 func is_placing() -> bool:
 	return _ghost != null
+
+
+## Cases où le module en main peut se poser : vertes si raccordées. Pour un module de glace, les
+## cases de glace encore isolées sont en jaune (c'est là qu'il faudra amener des conduites).
+## Une case marquée est celle qu'on touche (le coin du module, pour les modules de plusieurs cases).
+func _refresh_hints() -> void:
+	if _hints == null:
+		_hints = MultiMeshInstance3D.new()
+		var quad := PlaneMesh.new()
+		quad.size = Vector2(0.84, 0.84)
+		var mesh := MultiMesh.new()
+		mesh.transform_format = MultiMesh.TRANSFORM_3D
+		mesh.use_colors = true
+		mesh.mesh = quad
+		_hints.multimesh = mesh
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.vertex_color_use_as_albedo = true
+		material.no_depth_test = false
+		_hints.material_override = material
+		_hints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_hints)
+	var def: Defs.Building = _engine.building_defs[_ghost_def]
+	var on_ice := def.requires_tile == ColonyMap.Tile.ICE
+	var cells: Array[Vector2i] = []
+	var colors: Array[Color] = []
+	for y in ColonyMap.SIZE:
+		for x in ColonyMap.SIZE:
+			var cell := Vector2i(x, y)
+			if not _engine.placement_problem(_ghost_def, cell, true).is_empty():
+				continue
+			if _engine.would_connect(_ghost_def, cell):
+				cells.append(cell)
+				colors.append(Color(0.3, 0.95, 0.55, 0.42))
+			elif on_ice:
+				cells.append(cell)
+				colors.append(Color(1.0, 0.8, 0.25, 0.4))
+	_hints.multimesh.instance_count = cells.size()
+	for i in cells.size():
+		_hints.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(cells[i].x + 0.5, 0.045, cells[i].y + 0.5)))
+		_hints.multimesh.set_instance_color(i, colors[i])
+	_hints.visible = true
 
 
 func ghost_cell() -> Vector2i:

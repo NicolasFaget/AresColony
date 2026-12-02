@@ -1361,21 +1361,45 @@ func _test_wonders() -> void:
 				_check(engine.cards.has(def.card) and R.UPGRADES.get(def.id, []).size() == 2, "chantier %s : fiche et deux améliorations" % def.id)
 		_check(found == 1, "un grand chantier pour %s" % planet)
 
-	# Base déserte : les machines s'arrêtent, rien ne s'accomplit ; tout repart avec un colon.
+	# Base déserte : les machines vitales tournent seules, les autres s'arrêtent, rien ne s'accomplit.
 	var empty := _rich_engine()
 	empty.state.sol = 20.4
 	empty.place("moxie", ColonyBot.connected_spot(empty, "moxie"))
-	var crew := empty.state.colonists.duplicate()
+	empty.place("lab", ColonyBot.connected_spot(empty, "lab"))
 	empty.state.colonists.clear()
-	var o2 := empty.state.amount(R.OXYGEN)
-	empty.advance(0.2)
-	_check(_near(empty.state.amount(R.OXYGEN), o2), "base déserte : l'électrolyseur est à l'arrêt")
-	_check(empty.building_status(1).text.contains("personne"), "base déserte : le module le dit")
-	_check(ColonyAdvisor.alerts(empty).size() == 1 and ColonyAdvisor.alerts(empty)[0].level == "danger", "base déserte : alerte")
 	empty.state.resources[R.OXYGEN] = 5.0
-	empty.state.colonists.append(crew[0])
+	var data := empty.state.amount(R.DATA)
+	var lander_data: float = empty.building_defs["lander"].outputs[R.DATA] * 0.2
 	empty.advance(0.2)
-	_check(empty.state.amount(R.OXYGEN) > 5.0 - 0.84 * 0.2, "un colon revient : la production repart")
+	_check(empty.state.amount(R.OXYGEN) > 5.0, "base déserte : l'électrolyseur d'oxygène tourne seul (machine vitale)")
+	_check(empty.state.amount(R.DATA) <= data + lander_data + 0.01, "base déserte : le laboratoire est à l'arrêt")
+	_check(empty.building_status(2).text.contains("personne") and not empty.building_status(1).text.contains("personne"),
+			"base déserte : seul le module non vital se dit à l'arrêt")
+	_check(ColonyEngine.is_vital(empty.building_defs["extractor"]) and ColonyEngine.is_vital(empty.building_defs["greenhouse"])
+			and not ColonyEngine.is_vital(empty.building_defs["kiln"]), "eau et nourriture sont vitales, pas les matériaux")
+	var alerts := ColonyAdvisor.alerts(empty)
+	_check(alerts.size() == 1 and alerts[0].level == "danger" and str(alerts[0].advice).contains("vaisseau"), "base déserte : l'alerte annonce le prochain vaisseau")
+	# Les recrues arrivent avec deux sols de réserves : elles ne repartent pas aussitôt.
+	empty.state.resources[R.WATER] = 0.0
+	empty.state.next_resupply = empty.state.sol + 0.05
+	empty.breakdown_rate = 0.0
+	empty.advance(0.1)
+	_check(empty.state.colonists.size() == 2, "le vaisseau amène deux recrues dans la base déserte (%d)" % empty.state.colonists.size())
+	_check(empty.state.amount(R.WATER) > empty.colonist_needs()[R.WATER] * 2.0 * 1.5, "elles arrivent avec de l'eau pour deux sols (%.1f)" % empty.state.amount(R.WATER))
+	empty.advance(1.0)
+	_check(empty.state.colonists.size() == 2, "un sol plus tard, elles sont toujours là")
+
+	# Placement : la raison utile d'abord, et la meilleure case proposée.
+	var site := _calm_engine()
+	site.state.research_done.append("ice")
+	_check(site.placement_problem("extractor", site.map.lander_cell).begins_with("À poser sur une plaque"), "extracteur hors glace : on parle de glace, pas de case occupée")
+	var free_spot := site.best_cell("solar", site.map.lander_cell)
+	_check(free_spot.x >= 0 and site.placement_problem("solar", free_spot).is_empty() and site.would_connect("solar", free_spot), "meilleure case : libre et raccordée")
+	var ice_spot := site.best_cell("extractor", site.map.lander_cell)
+	_check(ice_spot.x >= 0 and site.placement_problem("extractor", ice_spot).is_empty(), "meilleure case d'un extracteur : sur la glace")
+	site.state.resources[R.MATERIALS] = 0.0
+	_check(site.best_cell("solar", site.map.lander_cell) == free_spot, "la meilleure case ne dépend pas des matériaux en caisse")
+	_check(site.best_cell("mass_driver", site.map.lander_cell).x < 0, "aucune case pour un module d'un autre monde")
 
 
 ## Récit : chaque message de la Terre arrive une fois, à son moment, et survit à la sauvegarde.
@@ -1573,7 +1597,7 @@ func _test_advisor() -> void:
 
 	var isolated := _calm_engine()
 	isolated.place("solar", isolated.map.lander_cell + Vector2i(5, 0))
-	_check(ColonyAdvisor.alerts(isolated).back().target == "link", "alerte : module isolé, poser des conduites")
+	_check(ColonyAdvisor.alerts(isolated).back().target == "isolated", "alerte : module isolé, elle mène au module, conduite en main")
 
 	# Le tutoriel avance tout seul avec le joueur simulé, puis se termine.
 	var tuto := _engine()
