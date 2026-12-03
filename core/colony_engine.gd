@@ -784,6 +784,81 @@ func placement_problem(def_id: String, cell: Vector2i, ignore_cost := false) -> 
 	return ""
 
 
+## Conduites à poser pour relier au réseau un module qui occuperait `cells` : le plus court chemin de
+## cases libres, de la case qui touchera le réseau jusqu'à celle qui touchera le module. Vide s'il
+## touche déjà le réseau ou si aucun chemin n'existe.
+func link_path_from(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var steps := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+	var own := {}
+	for c in cells:
+		own[c] = true
+	var came := {}
+	var queue: Array[Vector2i] = []
+	for c in cells:
+		for step: Vector2i in steps:
+			var next: Vector2i = c + step
+			# Le module touche déjà un module relié : aucune conduite à poser.
+			var other: int = _occupied.get(next, -1)
+			if other >= 0 and _connected[other] and not own.has(next):
+				return []
+			if not own.has(next) and not came.has(next) and placement_problem("link", next, true).is_empty():
+				came[next] = next
+				queue.append(next)
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		if would_connect("link", cell):
+			# On remonte du réseau vers le module : c'est l'ordre de pose, chaque conduite touche la précédente.
+			var path: Array[Vector2i] = [cell]
+			while came[cell] != cell:
+				cell = came[cell]
+				path.append(cell)
+			return path
+		for step: Vector2i in steps:
+			var next: Vector2i = cell + step
+			if not own.has(next) and not came.has(next) and placement_problem("link", next, true).is_empty():
+				came[next] = cell
+				queue.append(next)
+	return []
+
+
+## Conduites à poser pour relier le module `index` (et les modules isolés qui le touchent) au réseau.
+func link_path(index: int) -> Array[Vector2i]:
+	if index < 0 or index >= state.buildings.size() or _connected[index]:
+		return []
+	# Tout le groupe isolé compte : une conduite déjà posée contre le module rapproche du réseau.
+	var group := { index: true }
+	var todo := [index]
+	var cells: Array[Vector2i] = []
+	while not todo.is_empty():
+		var i: int = todo.pop_back()
+		for c in _footprint(cell_of(i), def_of(i).size):
+			cells.append(c)
+			for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var other: int = _occupied.get(c + step, -1)
+				if other >= 0 and not group.has(other) and not _connected[other]:
+					group[other] = true
+					todo.append(other)
+	return link_path_from(cells)
+
+
+## Prix des conduites d'un chemin.
+func link_cost(path: Array[Vector2i]) -> float:
+	return path.size() * building_defs["link"].cost
+
+
+## Pose les conduites du chemin, du réseau vers le module. Retourne vrai si tout est posé
+## (rien n'est posé si les matériaux ne suffisent pas pour le chemin entier).
+func lay_links(path: Array[Vector2i]) -> bool:
+	if path.is_empty() or state.amount(ColonyContent.MATERIALS) < link_cost(path):
+		return false
+	for cell in path:
+		if not place("link", cell):
+			return false
+	return true
+
+
 ## Case la plus proche de `near` où le module peut se poser (sans compter son prix) : raccordée de
 ## préférence, isolée sinon. (-1, -1) s'il n'y en a aucune.
 func best_cell(def_id: String, near: Vector2i) -> Vector2i:

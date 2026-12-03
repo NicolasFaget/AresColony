@@ -1401,6 +1401,44 @@ func _test_wonders() -> void:
 	_check(site.best_cell("solar", site.map.lander_cell) == free_spot, "la meilleure case ne dépend pas des matériaux en caisse")
 	_check(site.best_cell("mass_driver", site.map.lander_cell).x < 0, "aucune case pour un module d'un autre monde")
 
+	# Raccordement en un geste : le plus court chemin de conduites, posé d'un coup.
+	var net := _calm_engine()
+	net.state.research_done.append("ice")
+	net.state.resources[R.MATERIALS] = 400.0
+	var ice_cell := Vector2i(-1, -1)
+	for cell in net.map.ice_cells():
+		if ice_cell.x < 0 and net.placement_problem("extractor", cell).is_empty() and not net.would_connect("extractor", cell):
+			ice_cell = cell
+	_check(ice_cell.x >= 0, "une plaque de glace loin du réseau existe")
+	var planned := net.link_path_from(ColonyEngine._footprint(ice_cell, Vector2i(2, 2)))
+	_check(not planned.is_empty(), "chemin prévu avant même de poser le module (%d conduites)" % planned.size())
+	net.place("extractor", ice_cell)
+	var extractor := net.state.buildings.size() - 1
+	_check(not net.is_linked(extractor) and not net.state.objectives_done.has("water"), "extracteur posé loin : isolé, objectif en attente")
+	var path := net.link_path(extractor)
+	_check(path.size() == planned.size() and net.would_connect("link", path[0]), "le chemin part d'une case qui touche le réseau")
+	for k in path.size() - 1:
+		_check(absi(path[k].x - path[k + 1].x) + absi(path[k].y - path[k + 1].y) == 1, "chemin : conduites voisines deux à deux")
+	_check(_near(net.link_cost(path), path.size() * net.building_defs["link"].cost), "prix du chemin")
+	net.state.resources[R.MATERIALS] = net.link_cost(path) - 1.0
+	var before := net.state.buildings.size()
+	_check(not net.lay_links(path) and net.state.buildings.size() == before, "pas assez de matériaux : rien n'est posé")
+	net.state.resources[R.MATERIALS] = net.link_cost(path)
+	_check(net.lay_links(path), "chemin posé")
+	_check(net.is_linked(extractor) and net.state.buildings.size() == before + path.size(), "l'extracteur est relié, avec le nombre de conduites annoncé")
+	_check(net.state.objectives_done.has("water"), "objectif « Source vitale » atteint")
+	_check(net.link_path(extractor).is_empty(), "module relié : plus de chemin à proposer")
+
+	# Le guide attend la fin de la recherche avant de demander l'extracteur.
+	var guide := _calm_engine()
+	guide.state.research_active = "ice"
+	_check(ColonyAdvisor.is_step_done(guide, "research_ice") and not ColonyAdvisor.is_step_done(guide, "wait_ice"), "glace en cours de recherche : le guide fait patienter")
+	guide.state.research_active = ""
+	guide.state.research_done.append("ice")
+	_check(ColonyAdvisor.is_step_done(guide, "wait_ice"), "recherche finie : le guide passe à l'extracteur")
+	guide.state.colonists.clear()
+	_check(str(ColonyAdvisor.alerts(guide)[0].title).contains("vaisseau"), "base déserte : le bandeau annonce le vaisseau")
+
 
 ## Récit : chaque message de la Terre arrive une fois, à son moment, et survit à la sauvegarde.
 func _test_story() -> void:

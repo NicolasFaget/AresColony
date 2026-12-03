@@ -140,3 +140,5 @@ Sonar
 Microscope
 −%d %%
 %s#%d
+\n\n
+%s, ère %d

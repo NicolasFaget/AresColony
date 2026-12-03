@@ -408,6 +408,28 @@ func _go_to(tab: int, target: String) -> void:
 			_world.rig.focus(Vector3(nearest.x + 0.5, 0.0, nearest.y + 0.5))
 
 
+## Propose de relier le module `index` par des conduites tracées par le jeu. Faux s'il n'y a pas de
+## chemin ou pas assez de matériaux (le joueur trace alors lui-même).
+func _offer_link(index: int) -> bool:
+	var path := _engine.link_path(index)
+	var cost := _engine.link_cost(path)
+	if path.is_empty() or _engine.state.amount(ColonyContent.MATERIALS) < cost:
+		return false
+	var name := Tr.t(_engine.def_of(index).name)
+	Modal.open(_modal_layer, {
+		"icon": "link", "title": Tr.t("Relier : %s") % name,
+		"body": Tr.t("Ce module est isolé : il ne produit rien. Le jeu peut tracer les conduites jusqu'au réseau : %d conduite%s, %s matériaux.") % [
+				path.size(), "s" if path.size() > 1 else "", NumberFormatter.format(cost)],
+		"confirm_text": Tr.t("Relier"), "confirm_style": "GoldButton",
+		"on_confirm": func() -> void:
+			if _engine.lay_links(_engine.link_path(index)):
+				AudioManager.play("build")
+				_news.post(Tr.t("Posé et relié : %s.") % name),
+		"cancel_text": Tr.t("Plus tard"),
+	})
+	return true
+
+
 ## Mène au premier module isolé, une conduite en main, posée sur la case raccordée la plus proche de lui.
 func _connect_isolated() -> void:
 	for i in _engine.state.buildings.size():
@@ -415,6 +437,9 @@ func _connect_isolated() -> void:
 			continue
 		var cell := _engine.cell_of(i)
 		var target := ColonyWorld.footprint_center(cell, _engine.def_of(i).size)
+		if _offer_link(i):
+			_world.rig.focus(target)
+			return
 		_start_placement("link")
 		var spot := _engine.best_cell("link", cell)
 		if spot.x >= 0:
@@ -500,21 +525,38 @@ func _confirm_placement() -> void:
 	var cell := _world.ghost_cell()
 	var def: Defs.Building = _engine.building_defs[_placing]
 	# Un module isolé ne produit rien : on le dit une fois, avant de dépenser les matériaux.
-	if not _isolated_ok and _engine.placement_problem(_placing, cell).is_empty() and not _engine.would_connect(_placing, cell):
+	if not _isolated_ok and _placing != "link" and _engine.placement_problem(_placing, cell).is_empty() \
+			and not _engine.would_connect(_placing, cell):
+		var path := _engine.link_path_from(ColonyEngine._footprint(cell, def.size))
+		var total := def.cost + _engine.link_cost(path)
+		var can_link := not path.is_empty() and _engine.state.amount(ColonyContent.MATERIALS) >= total
+		var body := Tr.t("Posé ici, ce module ne touche aucun module relié à l'atterrisseur : il ne produira rien tant qu'il n'est pas raccordé.")
+		if can_link:
+			body += "\n\n" + Tr.t("Le jeu peut tracer les conduites pour vous : %d conduite%s, %s matériaux en tout avec le module.") % [
+					path.size(), "s" if path.size() > 1 else "", NumberFormatter.format(total)]
+		elif not path.is_empty():
+			body += "\n\n" + Tr.t("Pour le relier, il faudra %d conduite%s : %s matériaux en tout, vous en avez %s.") % [
+					path.size(), "s" if path.size() > 1 else "", NumberFormatter.format(total),
+					NumberFormatter.format(floorf(_engine.state.amount(ColonyContent.MATERIALS)))]
 		Modal.open(_modal_layer, {
-			"icon": "warning", "title": Tr.t("Module isolé"),
-			"body": Tr.t("Posé ici, ce module ne touchera aucun module relié à l'atterrisseur : il ne produira rien tant que vous ne l'aurez pas raccordé avec des conduites.\n\nLes cases vertes sont déjà raccordées."),
-			"confirm_text": Tr.t("Poser quand même"), "confirm_style": "GoldButton",
+			"icon": "warning", "title": Tr.t("Module isolé"), "body": body,
+			"confirm_text": Tr.t("Poser et relier") if can_link else Tr.t("Poser quand même"), "confirm_style": "GoldButton",
 			"on_confirm": func() -> void:
 				_isolated_ok = true
-				_confirm_placement(),
+				if can_link and _engine.place(_placing, cell):
+					AudioManager.play("build")
+					_engine.lay_links(_engine.link_path(_engine.state.buildings.size() - 1))
+					_news.post(Tr.t("Posé et relié : %s.") % Tr.t(def.name))
+					_stop_placement()
+				else:
+					_confirm_placement(),
 			"cancel_text": Tr.t("Choisir une autre case"),
 		})
 		return
 	if _engine.place(_placing, cell):
 		AudioManager.play("build")
 		UiFx.float_text(Tr.t("Posé !"), _placement_confirm.get_global_rect().get_center() - Vector2(0, 60), Palette.SUCCESS, 26)
-		_news.post(Tr.t("%s posé. Vous pouvez en poser un autre, ou toucher « Terminer ».") % Tr.t(def.name))
+		_news.post(Tr.t("Posé : %s.") % Tr.t(def.name))
 		# On reste en mode placement pour enchaîner (conduites, panneaux...), sur la case possible la plus proche.
 		var next := _engine.best_cell(_placing, cell)
 		_world.move_ghost(next if next.x >= 0 else cell + Vector2i(def.size.x, 0))
@@ -795,6 +837,25 @@ func _show_building(index: int) -> void:
 			holder[0].close()
 			_show_expeditions.call_deferred())
 		extra.add_child(trips)
+	if not _engine.is_linked(index):
+		var path := _engine.link_path(index)
+		var join := Button.new()
+		join.theme_type_variation = "GoldButton"
+		join.custom_minimum_size = Vector2(0, 60)
+		join.focus_mode = Control.FOCUS_NONE
+		if path.is_empty():
+			join.text = Tr.t("Aucun chemin libre jusqu'au réseau")
+			join.disabled = true
+		else:
+			join.text = Tr.t("Relier · %d conduite%s · %s matériaux") % [path.size(), "s" if path.size() > 1 else "",
+					NumberFormatter.format(_engine.link_cost(path))]
+			join.disabled = _engine.state.amount(ColonyContent.MATERIALS) < _engine.link_cost(path)
+		join.pressed.connect(func() -> void:
+			if _engine.lay_links(_engine.link_path(index)):
+				AudioManager.play("build")
+				_news.post(Tr.t("Posé et relié : %s.") % Tr.t(def.name))
+				holder[0].close())
+		extra.add_child(join)
 	if _engine.is_broken(index) or def.solar:
 		var care := Button.new()
 		care.theme_type_variation = "GoldButton" if _engine.is_broken(index) else "Button"

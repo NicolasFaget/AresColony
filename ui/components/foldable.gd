@@ -39,12 +39,12 @@ func set_open(on: bool) -> void:
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_press_at = event.position
+			_press_at = event.global_position
 			_pressing = true
 		elif _pressing:
 			_pressing = false
-			if event.position.distance_to(_press_at) < TAP_SLOP:
+			if event.global_position.distance_to(_press_at) < TAP_SLOP:
 				AudioManager.play("click")
 				set_open(not opened)
-	elif event is InputEventMouseMotion and _pressing and event.position.distance_to(_press_at) >= TAP_SLOP:
+	elif event is InputEventMouseMotion and _pressing and event.global_position.distance_to(_press_at) >= TAP_SLOP:
 		_pressing = false

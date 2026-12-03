@@ -375,6 +375,39 @@ func _run() -> void:
 			main._go_to(0, "isolated")
 			await _frames(60)
 			await _shot("P5_vers_module_isole")
+		"relier":
+			# Extracteur posé loin du réseau : le jeu propose de le poser et de tracer les conduites.
+			ColonyBot.play(engine, 2.0)
+			engine.state.research_done.append("ice")
+			engine.state.resources[ColonyContent.MATERIALS] = 300.0
+			engine.state.speed = 0
+			main = await _open_main()
+			_close_modals(main)
+			main._go_to(0, "extractor")
+			await _frames(60)
+			main._start_placement("extractor")
+			await _frames(10)
+			main._confirm_placement()
+			await _shot("C1_poser_et_relier")
+			for modal in main._modal_layer.get_children():
+				for button: Button in modal.find_children("*", "Button", true, false):
+					if button.text == Tr.t("Poser et relier"):
+						button.pressed.emit()
+			await _frames(30)
+			await _shot("C2_relie")
+			# Un second extracteur posé sans le relier : sa fiche et l'alerte offrent le raccordement.
+			var lone := Vector2i(-1, -1)
+			for cell in engine.map.ice_cells():
+				if lone.x < 0 and engine.placement_problem("extractor", cell).is_empty() and not engine.would_connect("extractor", cell):
+					lone = cell
+			engine.place("extractor", lone)
+			await _frames(20)
+			main._show_building(engine.state.buildings.size() - 1)
+			await _shot("C3_fiche_non_raccorde")
+			_close_modals(main)
+			await _frames(4)
+			main._go_to(0, "isolated")
+			await _shot("C4_alerte_relier")
 		"ameliorations":
 			ColonyBot.play(engine, 30.0)
 			engine.state.speed = 0

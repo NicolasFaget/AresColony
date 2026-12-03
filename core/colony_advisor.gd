@@ -19,15 +19,17 @@ const TUTORIAL := [
 	{ "id": "research_moxie", "tab": TAB_RESEARCH, "target": "moxie",
 		"text": "Vos réserves d'oxygène ne tiendront que quelques sols. Lancez la recherche « Électrolyse du CO₂ »." },
 	{ "id": "wait_moxie", "tab": TAB_RESEARCH, "target": "moxie",
-		"text": "La recherche prend un demi-sol. Astuce : accélérez le temps avec le bouton « ×1 », en haut à droite." },
+		"text": "La recherche prend un demi-sol. Astuce : accélérez le temps avec le bouton de vitesse, en haut à droite." },
 	{ "id": "build_moxie", "tab": TAB_BUILD, "target": "moxie",
 		"text": "Construisez un électrolyseur de CO₂ collé à l'atterrisseur : il fabrique l'oxygène avec l'air de Mars." },
 	{ "id": "build_solar", "tab": TAB_BUILD, "target": "solar",
 		"text": "L'électrolyseur consomme de l'énergie. Ajoutez des panneaux solaires, collés au réseau." },
 	{ "id": "research_ice", "tab": TAB_RESEARCH, "target": "ice",
 		"text": "L'eau va manquer. Recherchez « Glace souterraine » : elle révélera la glace du cratère." },
+	{ "id": "wait_ice", "tab": TAB_RESEARCH, "target": "ice",
+		"text": "La recherche avance. Quand elle sera finie, la glace apparaîtra en bleu sur la carte." },
 	{ "id": "build_extractor", "tab": TAB_BUILD, "target": "extractor",
-		"text": "Tracez des conduites jusqu'à une plaque de glace (zones bleutées) et posez-y un extracteur." },
+		"text": "Posez un extracteur sur une plaque de glace (zones bleutées). Le jeu vous proposera de le relier par des conduites." },
 	{ "id": "build_greenhouse", "tab": TAB_RESEARCH, "target": "greenhouse",
 		"text": "Les ravitaillements de nourriture diminuent. Recherchez puis construisez une serre." },
 	# Ère 2 · Expansion.
@@ -156,6 +158,14 @@ static func forecast(engine: ColonyEngine) -> Dictionary:
 	return result
 
 
+## Le bandeau d'une base déserte dit tout de suite ce qui la relèvera.
+static func _deserted_title(engine: ColonyEngine) -> String:
+	if engine.planet_id() == "mars" and engine.recruits_left() > 0:
+		var wait := maxf(0.0, engine.state.next_resupply - engine.state.sol)
+		return Tr.t("Base déserte : vaisseau de recrues dans %s sol%s") % [NumberFormatter.format(wait), "s" if wait >= 2.0 else ""]
+	return Tr.t("Base déserte : envoyez des colons par cargaison")
+
+
 ## Ce qu'une base déserte doit attendre : le prochain vaisseau de la Terre, ou une cargaison du réseau.
 static func _deserted_advice(engine: ColonyEngine) -> String:
 	if engine.planet_id() == "mars" and engine.recruits_left() > 0:
@@ -171,7 +181,7 @@ static func alerts(engine: ColonyEngine) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	if engine.state.colonists.is_empty():
 		list.append({ "level": "danger", "resource": ColonyContent.OXYGEN, "sols": 0.0,
-			"title": Tr.t("Base déserte : les machines sont à l'arrêt"),
+			"title": _deserted_title(engine),
 			"advice": _deserted_advice(engine),
 			"tab": TAB_COLONY, "target": "" })
 		return list
@@ -373,6 +383,8 @@ static func is_step_done(engine: ColonyEngine, step_id: String) -> bool:
 			return _has_linked(engine, "solar")
 		"research_ice":
 			return done.has("ice") or engine.state.research_active == "ice"
+		"wait_ice":
+			return done.has("ice")
 		"build_extractor":
 			return _has_linked(engine, "extractor")
 		"build_greenhouse":

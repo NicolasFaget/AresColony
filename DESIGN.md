@@ -41,6 +41,10 @@ Reste avant publication : fiche Google Play, signature, politique de confidentia
   jaune : glace encore isolée), le fantôme part de la case possible la plus proche (`ColonyEngine.best_cell`),
   un module isolé demande confirmation une fois, et l'alerte « module isolé » mène au module, conduite en main.
   Pendant un placement, ni fiche de découverte ni message de la Terre.
+- Raccordement en un geste : `ColonyEngine.link_path` calcule le plus court chemin de conduites entre un module
+  isolé et le réseau, `lay_links` le pose d'un coup. Proposé à la pose d'un module isolé (« Poser et relier »),
+  dans la fiche d'un module non raccordé et par l'alerte « module isolé ». Le guide attend la fin de la recherche
+  de la glace (étape `wait_ice`) avant de demander l'extracteur.
 - Captures d'écran (avec fenêtre) :
   `godot --path . --resolution 720x1400 -s tests/capture.gd -- --save=capture --out=<dossier> --scenario=<nom>`
   avec `menu`, `debut`, `milieu`, `synergies`, `fiches`, `ameliorations`, `entretien`, `ere2`, `ere3`,
