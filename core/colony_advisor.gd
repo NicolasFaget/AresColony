@@ -177,6 +177,44 @@ static func _deserted_advice(engine: ColonyEngine) -> String:
 
 ## Alertes, de la plus urgente à la moins urgente :
 ## { "level": "danger" | "warning", "resource", "title", "advice", "tab", "target" }.
+## À court de matériaux : d'où ils vont venir (prochain cargo, module ou recherche qui en fabrique).
+## Vide tant que la moitié au moins des modules débloqués reste à portée de bourse.
+static func materials_hint(engine: ColonyEngine) -> String:
+	var have := engine.state.amount(ColonyContent.MATERIALS)
+	var unlocked := 0
+	var short := 0
+	var producers: Array[Defs.Building] = []
+	for def in engine.buildable_defs():
+		if def.outputs.has(ColonyContent.MATERIALS):
+			producers.append(def)
+		if def.id == "link" or not engine.is_unlocked(def):
+			continue
+		unlocked += 1
+		if def.cost > have:
+			short += 1
+	if unlocked == 0 or short * 2 <= unlocked:
+		return ""
+	var lines: Array[String] = []
+	if engine.resupplies_left() > 0:
+		var wait := maxf(0.1, engine.state.next_resupply - engine.state.sol)
+		lines.append(Tr.t("Cargo de la Terre dans %s sol%s : +%s matériaux.") % [NumberFormatter.format(wait),
+				"s" if wait >= 2.0 else "", NumberFormatter.format(ColonyEngine.RESUPPLY_MATERIALS)])
+	var built := false
+	for building: Dictionary in engine.state.buildings:
+		for def in producers:
+			built = built or building.id == def.id
+	if not built:
+		for def in producers:
+			if engine.is_unlocked(def):
+				lines.append(Tr.t("Pour en fabriquer sur place : %s (%s matériaux).") % [Tr.t(def.name), NumberFormatter.format(def.cost)])
+				break
+			var research: Defs.Research = engine.research_defs[def.research]
+			if research.era <= engine.research_era():
+				lines.append(Tr.t("Pour en fabriquer sur place : recherche « %s ».") % Tr.t(research.name))
+				break
+	return "\n".join(lines)
+
+
 static func alerts(engine: ColonyEngine) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	if engine.state.colonists.is_empty():

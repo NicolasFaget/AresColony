@@ -15,6 +15,8 @@ var research_done: Array[String] = []
 var research_active: String = ""
 ## Avancement de la recherche en cours, de 0 à 1.
 var research_progress: float = 0.0
+## Recherche mise en attente : elle démarre seule à la fin de celle en cours.
+var research_next: String = ""
 var objectives_done: Array[String] = []
 var cards_unlocked: Array[String] = []
 ## Ère en cours (1 : Survie, 2 : Expansion).
@@ -108,6 +110,7 @@ func to_dict() -> Dictionary:
 		"research_done": research_done.duplicate(),
 		"research_active": research_active,
 		"research_progress": research_progress,
+		"research_next": research_next,
 		"objectives_done": objectives_done.duplicate(),
 		"cards_unlocked": cards_unlocked.duplicate(),
 		"era": era,
@@ -180,6 +183,7 @@ static func from_dict(data: Dictionary) -> ColonyState:
 	state.research_done = _ids(data.get("research_done"))
 	state.research_active = str(data.get("research_active", "")) if data.get("research_active") is String else ""
 	state.research_progress = clampf(_num(data.get("research_progress"), 0.0), 0.0, 1.0)
+	state.research_next = str(data.get("research_next")) if data.get("research_next") is String else ""
 	state.objectives_done = _ids(data.get("objectives_done"))
 	state.cards_unlocked = _ids(data.get("cards_unlocked"))
 	state.era = clampi(int(_num(data.get("era"), 1)), 1, 4)

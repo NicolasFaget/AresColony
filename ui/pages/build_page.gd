@@ -8,11 +8,15 @@ signal synergies_requested
 
 var _rows: Array[BuildRow] = []
 var _hint: Label
+var _supply: Label
 var _synergies: Button
 
 
 func _ready() -> void:
 	_hint = add_subtitle(Tr.t("Posez les modules contre un module déjà relié à l'atterrisseur."))
+	_supply = UiFx.paragraph("", "SmallLabel")
+	_supply.add_theme_color_override("font_color", Palette.WARNING)
+	header.add_child(_supply)
 	_synergies = Button.new()
 	# Bouton secondaire : il ne doit pas attirer l'œil plus que « Placer ».
 	_synergies.custom_minimum_size = Vector2(0, 50)
@@ -41,7 +45,8 @@ func highlight(target: String) -> void:
 func refresh() -> void:
 	var engine := GameManager.engine
 	var materials := engine.state.amount(ColonyContent.MATERIALS)
-	var parts := PackedStringArray([str(engine.active_synergy_count()), str(engine.state.tutorial_done)])
+	var supply := ColonyAdvisor.materials_hint(engine)
+	var parts := PackedStringArray([str(engine.active_synergy_count()), str(engine.state.tutorial_done), supply, str(floori(materials))])
 	for row in _rows:
 		parts.append("%s%s" % [engine.is_unlocked(row.def), materials >= row.def.cost])
 	if unchanged(",".join(parts)):
@@ -58,3 +63,6 @@ func refresh() -> void:
 	_synergies.text = Tr.t("✦ Synergies entre voisins (%d actives)") % engine.active_synergy_count()
 	# L'aide de placement ne sert qu'aux débuts : elle disparaît une fois le guide terminé.
 	_hint.visible = not engine.state.tutorial_done
+	# À court de matériaux : d'où ils viennent.
+	_supply.text = supply
+	_supply.visible = not supply.is_empty()

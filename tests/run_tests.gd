@@ -669,7 +669,10 @@ func _test_hazards() -> void:
 	var panel := engine.state.buildings.size() - 1
 	var clean := engine._output_rate(panel, R.ENERGY, 1.0)
 	engine.dust_rate = ColonyEngine.DUST_RATE
+	var hazard_crew := engine.state.colonists.duplicate(true)
 	engine.advance(10.0)
+	# L'équipage, sans vivres pendant ces dix sols, est remis sur pied : il faut quelqu'un pour sortir.
+	engine.state.colonists.assign(hazard_crew)
 	_check(engine.dust_of(panel) > 0.05, "la poussière se dépose")
 	_check(engine._output_rate(panel, R.ENERGY, 1.0) < clean, "panneau poussiéreux : moins d'énergie")
 	engine.state.resources[R.OXYGEN] = 40.0
@@ -1048,6 +1051,46 @@ func _test_research() -> void:
 
 	engine.state.resources[R.DATA] = 0.0
 	_check(not engine.start_research("ice"), "pas assez de données")
+
+	# Recherche en attente : elle démarre seule, et ses données sont prélevées à ce moment-là.
+	var queue := _calm_engine()
+	queue.state.resources[R.DATA] = 100.0
+	_check(not queue.queue_research("ice"), "rien à mettre en attente quand rien n'est en cours")
+	queue.start_research("moxie")
+	var before := queue.state.amount(R.DATA)
+	_check(queue.queue_research("ice") and queue.state.research_next == "ice", "recherche mise en attente")
+	_check(_near(queue.state.amount(R.DATA), before), "l'attente ne coûte rien")
+	_check(not queue.queue_research("greenhouse"), "une recherche verrouillée ne se met pas en attente")
+	_check(queue.queue_research("ice") and queue.state.research_next.is_empty(), "second appui : attente annulée")
+	queue.queue_research("ice")
+	var copy := ColonyState.from_dict(queue.state.to_dict())
+	_check(copy.research_next == "ice", "attente sauvegardée")
+	queue.state.resources[R.DATA] = 0.0
+	queue.advance(0.7)
+	_check(queue.state.research_done.has("moxie") and queue.state.research_active.is_empty()
+			and queue.state.research_next == "ice", "sans données, la suivante attend")
+	queue.state.resources[R.DATA] = 50.0
+	queue.advance(0.05)
+	_check(queue.state.research_active == "ice" and queue.state.research_next.is_empty(), "la suivante démarre seule")
+	_check(queue.state.amount(R.DATA) < 50.0, "ses données sont prélevées au démarrage")
+
+	# À court de matériaux : le jeu dit d'où ils viendront.
+	var poor := _calm_engine()
+	_check(ColonyAdvisor.materials_hint(poor).is_empty(), "matériaux suffisants : pas de message")
+	poor.state.resources[R.MATERIALS] = 6.0
+	var hint := ColonyAdvisor.materials_hint(poor)
+	_check(hint.contains("Cargo de la Terre") and hint.contains("120"), "matériaux à sec : prochain cargo annoncé")
+	_check(hint.contains("Recyclage des déchets"), "matériaux à sec : recherche du recyclage conseillée")
+	poor.state.research_done.append("refab")
+	_check(ColonyAdvisor.materials_hint(poor).contains("Atelier de recyclage"), "recyclage débloqué : atelier conseillé")
+
+	# Base déserte : pas de sortie de nettoyage.
+	var empty := _calm_engine()
+	for i in empty.state.buildings.size():
+		empty.state.buildings[i]["dust"] = 0.5
+	_check(empty.cleaning_problem().is_empty(), "nettoyage possible avec un équipage")
+	empty.state.colonists.clear()
+	_check(not empty.cleaning_problem().is_empty() and not empty.clean_panels(), "pas de nettoyage sans colon")
 
 	var bonus := _engine()
 	bonus.state.research_done.append("recycling")
@@ -1996,6 +2039,11 @@ func _test_challenges() -> void:
 	engine.advance(1.5)
 	_check(engine.state.challenge.is_empty(), "pas de défi pendant le guide")
 	engine.state.tutorial_done = true
+	var crew := engine.state.colonists.duplicate(true)
+	engine.state.colonists.clear()
+	engine.advance(1.5)
+	_check(engine.state.challenge.is_empty(), "pas de défi pour une base déserte")
+	engine.state.colonists.assign(crew)
 	engine.advance(1.5)
 	_check(not engine.state.challenge.is_empty(), "un défi est proposé après le guide")
 

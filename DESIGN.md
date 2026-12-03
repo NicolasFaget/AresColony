@@ -61,8 +61,11 @@ Reste avant publication : fiche Google Play, signature, politique de confidentia
 ## Comment on joue
 
 - **Construire** : choisir un module, toucher le sol pour placer le fantôme (vert : valide et
-  raccordé ; jaune : isolé ; rouge : impossible), « Construire ici ». On reste en placement pour
-  enchaîner (conduites, panneaux).
+  raccordé ; jaune : isolé ; rouge : impossible), « Construire ici ». Une pose à la fois : le
+  placement se ferme après un module, et ne continue que pour les conduites. À court de matériaux,
+  l'onglet dit d'où ils viendront (prochain cargo, recyclage) et chaque bouton grisé dit ce qui manque.
+- **Rechercher** : une recherche à la fois ; « Ensuite » en met une en attente, lancée (et payée) à la
+  fin de celle en cours.
 - **Raccorder** : un module ne fonctionne que s'il touche, de proche en proche, l'atterrisseur.
   Les conduites (4 matériaux) servent à aller loin, par exemple jusqu'à la glace.
 - **Équilibrer** : sept ressources (énergie, oxygène, eau, nourriture, matériaux, données, méthane),

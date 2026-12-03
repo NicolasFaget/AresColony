@@ -22,12 +22,16 @@ func _ready() -> void:
 
 func refresh() -> void:
 	var engine := GameManager.engine
-	var parts := PackedStringArray([str(engine.research_era()), str(_open), str(engine.state.research_done.size())])
+	var parts := PackedStringArray([str(engine.research_era()), str(_open), str(engine.state.research_done.size()),
+			engine.state.research_active, engine.state.research_next])
 	var data := engine.state.amount(ColonyContent.DATA)
 	var idle := engine.state.research_active.is_empty()
 	for row in _rows:
 		var state := engine.research_state(row.research.id)
 		parts.append(state + ("+" if idle and data >= row.research.cost else "-"))
+		# Le manque de données affiché sous une ligne suit les données.
+		if idle and state == "available" and data < row.research.cost:
+			parts.append(str(ceili(row.research.cost - data)))
 	parts.append(str(roundi(engine.state.research_progress * 100.0)))
 	if unchanged(",".join(parts)):
 		return

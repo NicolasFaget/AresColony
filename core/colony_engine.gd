@@ -256,6 +256,8 @@ func _sanitize() -> void:
 	if not state.research_active.is_empty() and not research_defs.has(state.research_active):
 		state.research_active = ""
 		state.research_progress = 0.0
+	if not research_defs.has(state.research_next):
+		state.research_next = ""
 
 
 ## Sauvegarde abîmée sans atterrisseur : on le repose à sa place (en écartant ce qui l'encombre).
@@ -930,12 +932,41 @@ func start_research(research_id: String) -> bool:
 	_add(ColonyContent.DATA, -r.cost)
 	state.research_active = research_id
 	state.research_progress = 0.0
+	if state.research_next == research_id:
+		state.research_next = ""
 	changed.emit()
 	return true
 
 
+## Met une recherche en attente pendant qu'une autre est en cours (ou l'en retire, au second appel).
+## Elle démarre seule ensuite, et ses données sont prélevées à ce moment-là.
+## Un choix exclusif ne se met pas en attente : il se décide au moment de le lancer.
+func queue_research(research_id: String) -> bool:
+	if state.research_next == research_id:
+		state.research_next = ""
+		changed.emit()
+		return true
+	if state.research_active.is_empty() or research_state(research_id) != "available" \
+			or not research_defs[research_id].rival.is_empty():
+		return false
+	state.research_next = research_id
+	changed.emit()
+	return true
+
+
+## Lance la recherche en attente dès que rien n'est en cours et que les données suffisent.
+func _start_queued() -> void:
+	if state.research_next.is_empty() or not state.research_active.is_empty():
+		return
+	if research_state(state.research_next) != "available":
+		state.research_next = ""
+	elif state.amount(ColonyContent.DATA) >= research_defs[state.research_next].cost:
+		start_research(state.research_next)
+
+
 func _advance_research(ds: float) -> void:
 	if state.research_active.is_empty():
+		_start_queued()
 		return
 	var r: Defs.Research = research_defs[state.research_active]
 	state.research_progress += ds / r.duration
@@ -945,6 +976,7 @@ func _advance_research(ds: float) -> void:
 		state.research_progress = 0.0
 		research_completed.emit(r.id)
 		unlock_card(r.card)
+		_start_queued()
 		changed.emit()
 
 
@@ -1381,6 +1413,8 @@ func cleaning_problem() -> String:
 		return Tr.t("Les panneaux sont propres.")
 	if is_storm():
 		return Tr.t("Sortie impossible pendant la tempête.")
+	if state.colonists.is_empty():
+		return Tr.t("Personne à la base pour sortir.")
 	if state.amount(ColonyContent.OXYGEN) < cleaning_cost() + 1.0:
 		return Tr.t("Pas assez d'oxygène pour les combinaisons.")
 	return ""
@@ -1781,7 +1815,8 @@ func _challenges(ds: float) -> void:
 		return
 	var def := current_challenge()
 	if def.is_empty():
-		if state.sol < state.next_challenge:
+		# Pas de défi pour une base déserte.
+		if state.sol < state.next_challenge or state.colonists.is_empty():
 			return
 		var choices: Array[String] = []
 		for id: String in ColonyContent.CHALLENGES:

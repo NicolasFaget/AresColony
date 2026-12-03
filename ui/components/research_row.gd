@@ -10,6 +10,7 @@ var _bar: ProgressBar
 var _button: Button
 var _cost: Label
 var _summary: Label
+var _action: Label
 
 
 func _init(p_research: Defs.Research) -> void:
@@ -36,10 +37,11 @@ func _ready() -> void:
 	_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_cost = UiFx.label(NumberFormatter.format(research.cost), "NumberLabel")
 	_cost.add_theme_color_override("font_color", Color("#1c0f45"))
-	var content := UiFx.vbox(0, [UiFx.label("Lancer", "CaptionLabel", HORIZONTAL_ALIGNMENT_CENTER),
+	_action = UiFx.label(Tr.t("Lancer"), "CaptionLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	var content := UiFx.vbox(0, [_action,
 			UiFx.hbox(4, [UiFx.image(UiFx.icon("data"), 20, Color("#1c0f45")), _cost])])
 	(content.get_child(1) as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
-	(content.get_child(0) as Label).add_theme_color_override("font_color", Color("#1c0f45"))
+	_action.add_theme_color_override("font_color", Color("#1c0f45"))
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_button.add_child(content)
@@ -56,12 +58,18 @@ func refresh() -> void:
 	_bar.visible = state == "active"
 	_button.visible = state == "available"
 	_summary.visible = state in ["available", "active"]
+	var busy := not engine.state.research_active.is_empty()
+	var queued := engine.state.research_next == research.id
+	_action.text = Tr.t("Lancer")
 	match state:
 		"done":
 			_status.text = Tr.t("✓ Terminée")
 			UiFx.font_color(_status, Palette.SUCCESS)
 		"active":
 			_status.text = Tr.t("En cours… (%d %%)") % roundi(engine.state.research_progress * 100.0)
+			# Dit une seule fois, ici, plutôt que sous chaque ligne.
+			if engine.state.research_next.is_empty():
+				_status.text += " " + Tr.t("Une seule à la fois : « Ensuite » prépare la suivante.")
 			UiFx.font_color(_status, Palette.FAME)
 			_bar.value = engine.state.research_progress * 100.0
 		"excluded":
@@ -84,16 +92,26 @@ func refresh() -> void:
 		_:
 			_status.text = Tr.t("Durée : %s sol") % NumberFormatter.format(research.duration)
 			UiFx.font_color(_status, Palette.TEXT_MUTED)
-			var can := engine.state.research_active.is_empty() and engine.state.amount(ColonyContent.DATA) >= research.cost
-			_button.disabled = not can
-			# Bouton grisé : dire pourquoi (une seule recherche à la fois, ou pas assez de données).
-			if not engine.state.research_active.is_empty():
-				_status.text = Tr.t("Une seule recherche à la fois : attendez la fin de celle en cours.")
-			elif not can:
-				_status.text = Tr.t("Il manque %s données.") % NumberFormatter.format(ceilf(research.cost - engine.state.amount(ColonyContent.DATA)))
+			var missing := research.cost - engine.state.amount(ColonyContent.DATA)
+			if busy:
+				# Une recherche tourne déjà : celle-ci peut attendre son tour.
+				_button.disabled = false
+				_action.text = Tr.t("Annuler") if queued else Tr.t("Ensuite")
+				if queued:
+					_status.text = Tr.t("Ensuite : démarre seule à la fin de la recherche en cours.")
+					UiFx.font_color(_status, Palette.FAME)
+			else:
+				_button.disabled = missing > 0.0
+				# Bouton grisé : dire pourquoi.
+				if missing > 0.0:
+					_status.text = (Tr.t("En attente : il manque %s données.") if queued else Tr.t("Il manque %s données.")) \
+							% NumberFormatter.format(ceilf(missing))
 
 
 func _on_start() -> void:
+	if not GameManager.engine.state.research_active.is_empty() and research.rival.is_empty():
+		AudioManager.play("click" if GameManager.engine.queue_research(research.id) else "fail")
+		return
 	# Couche des fenêtres de l'écran de jeu (un parent de cette ligne).
 	var host: Control = null
 	var node := get_parent()

@@ -75,6 +75,33 @@ func _run() -> void:
 			_close_modals(main)
 			await _frames(20)
 			await _shot("2_debut")
+		"penurie":
+			# À court de matériaux, une recherche en cours et une en attente ; puis deux appuis sur « Construire ici ».
+			engine.state.resources[ColonyContent.DATA] = 60.0
+			engine.start_research("moxie")
+			engine.queue_research("ice")
+			engine.state.resources[ColonyContent.MATERIALS] = 6.0
+			engine.state.speed = 0
+			main = await _open_main()
+			await _shot("Q0_bienvenue")
+			_close_modals(main)
+			main._select_tab(0)
+			await _frames(30)
+			await _shot("Q1_construire_a_sec")
+			main._select_tab(2)
+			await _frames(30)
+			await _shot("Q2_recherche_attente")
+			engine.state.resources[ColonyContent.MATERIALS] = 200.0
+			var before := engine.state.buildings.size()
+			main._start_placement("solar")
+			await _frames(10)
+			main._placement_confirm.pressed.emit()
+			await _frames(3)
+			main._placement_confirm.pressed.emit()
+			await _frames(10)
+			print("double appui : %d module(s) posé(s), placement %s" % [engine.state.buildings.size() - before,
+					"fermé" if main._placing.is_empty() else "ouvert"])
+			await _shot("Q3_apres_pose")
 		"milieu":
 			ColonyBot.play(engine, 22.3)
 			engine.state.speed = 1

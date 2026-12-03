@@ -97,6 +97,10 @@ func refresh() -> void:
 		return
 	var affordable := engine.state.amount(ColonyContent.MATERIALS) >= def.cost
 	_button.disabled = not affordable
+	# Bouton grisé : dire pourquoi.
+	_lock.visible = not affordable
+	if not affordable:
+		_lock.text = Tr.t("Il manque %s matériaux.") % NumberFormatter.format(ceilf(def.cost - engine.state.amount(ColonyContent.MATERIALS)))
 	UiFx.font_color(_cost, Palette.ON_MONEY if affordable else Palette.TEXT_DIM)
 
 

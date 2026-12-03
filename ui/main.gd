@@ -522,6 +522,8 @@ func _refresh_placement() -> void:
 
 
 func _confirm_placement() -> void:
+	if _placing.is_empty():
+		return
 	var cell := _world.ghost_cell()
 	var def: Defs.Building = _engine.building_defs[_placing]
 	# Un module isolé ne produit rien : on le dit une fois, avant de dépenser les matériaux.
@@ -557,7 +559,11 @@ func _confirm_placement() -> void:
 		AudioManager.play("build")
 		UiFx.float_text(Tr.t("Posé !"), _placement_confirm.get_global_rect().get_center() - Vector2(0, 60), Palette.SUCCESS, 26)
 		_news.post(Tr.t("Posé : %s.") % Tr.t(def.name))
-		# On reste en mode placement pour enchaîner (conduites, panneaux...), sur la case possible la plus proche.
+		# Une pose à la fois : un second appui ne doit pas dépenser deux fois. Seules les conduites
+		# s'enchaînent, sur la case possible la plus proche.
+		if _placing != "link":
+			_stop_placement()
+			return
 		var next := _engine.best_cell(_placing, cell)
 		_world.move_ghost(next if next.x >= 0 else cell + Vector2i(def.size.x, 0))
 	else:
@@ -774,13 +780,16 @@ func _check_story() -> void:
 # ---------- Fenêtres ----------
 
 func _show_welcome() -> void:
-	Modal.open(_modal_layer, {
+	# Le guide attend derrière la fenêtre : il n'apparaît qu'une fois la bienvenue lue.
+	_coach.modulate.a = 0.0
+	var welcome := Modal.open(_modal_layer, {
 		"icon": "rocket", "title": Tr.t("Bienvenue : ") + Tr.t(_engine.region().name),
 		"body": Tr.t("Votre équipage de 4 colons vient de se poser. Les réserves d'oxygène tiennent environ 9 sols.\n\n")
 				+ Tr.t("Suivez le guide en bas de l'écran : il vous montre quoi faire, étape par étape.\n")
 				+ Tr.t("Touchez une ressource en haut pour savoir d'où elle vient."),
 		"confirm_text": Tr.t("C'est parti"),
 	})
+	welcome.tree_exited.connect(func() -> void: _coach.modulate.a = 1.0)
 
 
 func _show_building(index: int) -> void:
