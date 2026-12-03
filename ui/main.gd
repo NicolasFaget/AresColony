@@ -459,6 +459,8 @@ func _show_page(index: int) -> void:
 	_current_page = index
 	var page := _pages[index]
 	page.visible = true
+	# Chaque onglet s'ouvre en haut de sa liste (« Montrer » fait ensuite défiler jusqu'à sa ligne).
+	page.scroll.scroll_vertical = 0
 	page.on_shown()
 	page.modulate.a = 0.0
 	page.create_tween().tween_property(page, "modulate:a", 1.0, 0.15)
@@ -557,13 +559,15 @@ func _confirm_placement() -> void:
 		return
 	if _engine.place(_placing, cell):
 		AudioManager.play("build")
-		UiFx.float_text(Tr.t("Posé !"), _placement_confirm.get_global_rect().get_center() - Vector2(0, 60), Palette.SUCCESS, 26)
-		_news.post(Tr.t("Posé : %s.") % Tr.t(def.name))
 		# Une pose à la fois : un second appui ne doit pas dépenser deux fois. Seules les conduites
 		# s'enchaînent, sur la case possible la plus proche.
 		if _placing != "link":
+			# Le message passe devant les autres : il parle de ce que le joueur vient de faire.
+			_news.post_now(Tr.t("Posé : %s.") % Tr.t(def.name))
 			_stop_placement()
 			return
+		UiFx.float_text(Tr.t("Posé !"), _placement_confirm.get_global_rect().get_center() - Vector2(0, 60), Palette.SUCCESS, 26)
+		_news.post(Tr.t("Posé : %s.") % Tr.t(def.name))
 		var next := _engine.best_cell(_placing, cell)
 		_world.move_ghost(next if next.x >= 0 else cell + Vector2i(def.size.x, 0))
 	else:

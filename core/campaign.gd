@@ -186,8 +186,9 @@ func sync_knowledge() -> void:
 		if state.research_done.has(state.research_active):
 			state.research_active = ""
 			state.research_progress = 0.0
-		if state.research_done.has(state.research_next):
-			state.research_next = ""
+		for id: String in state.research_queue.duplicate():
+			if state.research_done.has(id):
+				state.research_queue.erase(id)
 		for id: String in cards:
 			if not state.cards_unlocked.has(id):
 				state.cards_unlocked.append(id)

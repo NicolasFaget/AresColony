@@ -1058,21 +1058,30 @@ func _test_research() -> void:
 	_check(not queue.queue_research("ice"), "rien à mettre en attente quand rien n'est en cours")
 	queue.start_research("moxie")
 	var before := queue.state.amount(R.DATA)
-	_check(queue.queue_research("ice") and queue.state.research_next == "ice", "recherche mise en attente")
-	_check(_near(queue.state.amount(R.DATA), before), "l'attente ne coûte rien")
-	_check(not queue.queue_research("greenhouse"), "une recherche verrouillée ne se met pas en attente")
-	_check(queue.queue_research("ice") and queue.state.research_next.is_empty(), "second appui : attente annulée")
+	_check(not queue.queue_research("greenhouse"), "file : pas de serre sans la glace devant elle")
+	_check(queue.queue_research("ice") and queue.queue_position("ice") == 1, "recherche mise en file")
+	_check(_near(queue.state.amount(R.DATA), before), "la file ne coûte rien")
+	_check(queue.queue_research("greenhouse") and queue.queue_position("greenhouse") == 2,
+			"file : une recherche peut suivre son préalable")
+	_check(queue.queue_research("batteries") and queue.queue_position("batteries") == 3, "file : troisième place")
+	_check(queue.queue_research("ice") and queue.state.research_queue == (["batteries"] as Array[String]),
+			"retirer une recherche retire aussi celles qui en dépendaient")
+	queue.queue_research("batteries")
 	queue.queue_research("ice")
+	queue.queue_research("batteries")
+	_check(queue.state.research_queue == (["ice", "batteries"] as Array[String]), "file : ordre des ajouts")
 	var copy := ColonyState.from_dict(queue.state.to_dict())
-	_check(copy.research_next == "ice", "attente sauvegardée")
+	_check(copy.research_queue == queue.state.research_queue, "file sauvegardée")
 	queue.state.resources[R.DATA] = 0.0
 	queue.advance(0.7)
 	_check(queue.state.research_done.has("moxie") and queue.state.research_active.is_empty()
-			and queue.state.research_next == "ice", "sans données, la suivante attend")
+			and queue.queue_position("ice") == 1, "sans données, la file attend")
 	queue.state.resources[R.DATA] = 50.0
 	queue.advance(0.05)
-	_check(queue.state.research_active == "ice" and queue.state.research_next.is_empty(), "la suivante démarre seule")
-	_check(queue.state.amount(R.DATA) < 50.0, "ses données sont prélevées au démarrage")
+	_check(queue.state.research_active == "ice" and queue.queue_position("batteries") == 1, "la tête de file démarre seule")
+	_check(_near(queue.state.amount(R.DATA), 50.0 - queue.research_defs["ice"].cost, 0.5), "seule la recherche lancée est payée")
+	queue.advance(queue.research_defs["ice"].duration + 0.05)
+	_check(queue.state.research_active == "batteries" and queue.state.research_queue.is_empty(), "la file s'enchaîne dans l'ordre")
 
 	# À court de matériaux : le jeu dit d'où ils viendront.
 	var poor := _calm_engine()

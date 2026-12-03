@@ -74,8 +74,10 @@ func _ready() -> void:
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			# L'appui sur « Placer » remonte jusqu'ici (le bouton laisse passer le toucher pour que la
+			# liste défile sous le doigt) : il lance le placement, pas la fiche.
 			_press_at = event.global_position
-			_pressing = true
+			_pressing = not (_button.visible and _button.get_global_rect().has_point(event.global_position))
 		elif _pressing:
 			_pressing = false
 			if event.global_position.distance_to(_press_at) < TAP_SLOP:
@@ -100,7 +102,8 @@ func refresh() -> void:
 	# Bouton grisé : dire pourquoi.
 	_lock.visible = not affordable
 	if not affordable:
-		_lock.text = Tr.t("Il manque %s matériaux.") % NumberFormatter.format(ceilf(def.cost - engine.state.amount(ColonyContent.MATERIALS)))
+		var missing := ceilf(def.cost - engine.state.amount(ColonyContent.MATERIALS))
+		_lock.text = Tr.t("Il manque %s matériaux.") % NumberFormatter.format(missing) if missing >= 2.0 else Tr.t("Il manque 1 matériau.")
 	UiFx.font_color(_cost, Palette.ON_MONEY if affordable else Palette.TEXT_DIM)
 
 

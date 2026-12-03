@@ -256,8 +256,9 @@ func _sanitize() -> void:
 	if not state.research_active.is_empty() and not research_defs.has(state.research_active):
 		state.research_active = ""
 		state.research_progress = 0.0
-	if not research_defs.has(state.research_next):
-		state.research_next = ""
+	for id: String in state.research_queue.duplicate():
+		if not research_defs.has(id):
+			state.research_queue.erase(id)
 
 
 ## Sauvegarde abîmée sans atterrisseur : on le repose à sa place (en écartant ce qui l'encombre).
@@ -932,36 +933,70 @@ func start_research(research_id: String) -> bool:
 	_add(ColonyContent.DATA, -r.cost)
 	state.research_active = research_id
 	state.research_progress = 0.0
-	if state.research_next == research_id:
-		state.research_next = ""
+	state.research_queue.erase(research_id)
 	changed.emit()
 	return true
 
 
-## Met une recherche en attente pendant qu'une autre est en cours (ou l'en retire, au second appel).
-## Elle démarre seule ensuite, et ses données sont prélevées à ce moment-là.
-## Un choix exclusif ne se met pas en attente : il se décide au moment de le lancer.
+## Place d'une recherche dans la file (1 = la prochaine), ou 0 si elle n'y est pas.
+func queue_position(research_id: String) -> int:
+	return state.research_queue.find(research_id) + 1
+
+
+## Vrai si la recherche peut rejoindre la file : il faut qu'une recherche tourne déjà, et que ce
+## qu'elle exige soit fait, en cours, ou déjà dans la file devant elle.
+## Un choix exclusif ne se met pas en file : il se décide au moment de le lancer.
+func can_queue(research_id: String) -> bool:
+	if state.research_active.is_empty() or state.research_queue.has(research_id):
+		return false
+	return _queue_ready(research_id, state.research_queue)
+
+
+func _queue_ready(research_id: String, ahead: Array) -> bool:
+	var r: Defs.Research = research_defs[research_id]
+	if not r.rival.is_empty() or r.era > research_era() or not research_state(research_id) in ["available", "locked"]:
+		return false
+	for req: String in r.requires:
+		if not state.research_done.has(req) and state.research_active != req and not ahead.has(req):
+			return false
+	return true
+
+
+## Ajoute une recherche à la fin de la file, ou l'en retire si elle y est déjà (avec celles qui
+## dépendaient d'elle). Les données ne sont prélevées qu'au démarrage de chaque recherche.
 func queue_research(research_id: String) -> bool:
-	if state.research_next == research_id:
-		state.research_next = ""
+	if state.research_queue.has(research_id):
+		state.research_queue.erase(research_id)
+		_prune_queue()
 		changed.emit()
 		return true
-	if state.research_active.is_empty() or research_state(research_id) != "available" \
-			or not research_defs[research_id].rival.is_empty():
+	if not can_queue(research_id):
 		return false
-	state.research_next = research_id
+	state.research_queue.append(research_id)
 	changed.emit()
 	return true
 
 
-## Lance la recherche en attente dès que rien n'est en cours et que les données suffisent.
+## Retire de la file ce qui ne pourra plus démarrer (une recherche dont on a retiré le préalable).
+func _prune_queue() -> void:
+	var kept: Array[String] = []
+	for id: String in state.research_queue:
+		if _queue_ready(id, kept):
+			kept.append(id)
+	state.research_queue = kept
+
+
+## Lance la tête de la file dès que rien n'est en cours et que les données suffisent.
 func _start_queued() -> void:
-	if state.research_next.is_empty() or not state.research_active.is_empty():
-		return
-	if research_state(state.research_next) != "available":
-		state.research_next = ""
-	elif state.amount(ColonyContent.DATA) >= research_defs[state.research_next].cost:
-		start_research(state.research_next)
+	while state.research_active.is_empty() and not state.research_queue.is_empty():
+		var head: String = state.research_queue[0]
+		if research_state(head) != "available":
+			state.research_queue.remove_at(0)
+			_prune_queue()
+		elif state.amount(ColonyContent.DATA) >= research_defs[head].cost:
+			start_research(head)
+		else:
+			return
 
 
 func _advance_research(ds: float) -> void:

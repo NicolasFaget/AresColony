@@ -80,6 +80,7 @@ func _run() -> void:
 			engine.state.resources[ColonyContent.DATA] = 60.0
 			engine.start_research("moxie")
 			engine.queue_research("ice")
+			engine.queue_research("greenhouse")
 			engine.state.resources[ColonyContent.MATERIALS] = 6.0
 			engine.state.speed = 0
 			main = await _open_main()
@@ -93,8 +94,19 @@ func _run() -> void:
 			await _shot("Q2_recherche_attente")
 			engine.state.resources[ColonyContent.MATERIALS] = 200.0
 			var before := engine.state.buildings.size()
-			main._start_placement("solar")
+			# « Montrer » ramène à la ligne visée, même liste défilée ; un appui sur « Placer » ne lance que le placement.
+			main._select_tab(0)
+			await _frames(20)
+			main._pages[0].scroll.scroll_vertical = 900
 			await _frames(10)
+			main._go_to(0, "solar")
+			await _shot("Q2b_montrer_panneau")
+			for b in main.find_children("*", "Button", true, false):
+				var row := (b as Button).get_parent().get_parent()
+				if row is PanelContainer and "def" in row and row.def.id == "solar":
+					await _tap((b as Button).get_global_rect().get_center())
+			await _frames(20)
+			print("appui sur Placer : placement « %s », %d fenêtre(s)" % [main._placing, main._modal_layer.get_child_count()])
 			main._placement_confirm.pressed.emit()
 			await _frames(3)
 			main._placement_confirm.pressed.emit()

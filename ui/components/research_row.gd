@@ -11,6 +11,7 @@ var _button: Button
 var _cost: Label
 var _summary: Label
 var _action: Label
+var _cost_row: Control
 
 
 func _init(p_research: Defs.Research) -> void:
@@ -40,7 +41,8 @@ func _ready() -> void:
 	_action = UiFx.label(Tr.t("Lancer"), "CaptionLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	var content := UiFx.vbox(0, [_action,
 			UiFx.hbox(4, [UiFx.image(UiFx.icon("data"), 20, Color("#1c0f45")), _cost])])
-	(content.get_child(1) as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	_cost_row = content.get_child(1)
+	(_cost_row as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
 	_action.add_theme_color_override("font_color", Color("#1c0f45"))
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -56,20 +58,23 @@ func refresh() -> void:
 	var state := engine.research_state(research.id)
 	theme_type_variation = "RowLocked" if state in ["locked", "excluded"] else "Row"
 	_bar.visible = state == "active"
-	_button.visible = state == "available"
 	_summary.visible = state in ["available", "active"]
 	var busy := not engine.state.research_active.is_empty()
-	var queued := engine.state.research_next == research.id
+	var place := engine.queue_position(research.id)
+	var queueable := engine.can_queue(research.id)
+	_button.visible = state == "available" or place > 0 or queueable
+	# Une recherche en file n'affiche pas son prix : il n'est prélevé qu'à son démarrage.
+	_cost_row.visible = place == 0
 	_action.text = Tr.t("Lancer")
 	match state:
 		"done":
 			_status.text = Tr.t("✓ Terminée")
 			UiFx.font_color(_status, Palette.SUCCESS)
 		"active":
-			_status.text = Tr.t("En cours… (%d %%)") % roundi(engine.state.research_progress * 100.0)
+			_status.text = Tr.t("En cours… (%d %%)") % mini(99, floori(engine.state.research_progress * 100.0))
 			# Dit une seule fois, ici, plutôt que sous chaque ligne.
-			if engine.state.research_next.is_empty():
-				_status.text += " " + Tr.t("Une seule à la fois : « Ensuite » prépare la suivante.")
+			if engine.state.research_queue.is_empty():
+				_status.text += " " + Tr.t("Une seule à la fois : « Ensuite » met les suivantes en file.")
 			UiFx.font_color(_status, Palette.FAME)
 			_bar.value = engine.state.research_progress * 100.0
 		"excluded":
@@ -93,24 +98,27 @@ func refresh() -> void:
 			_status.text = Tr.t("Durée : %s sol") % NumberFormatter.format(research.duration)
 			UiFx.font_color(_status, Palette.TEXT_MUTED)
 			var missing := research.cost - engine.state.amount(ColonyContent.DATA)
-			if busy:
-				# Une recherche tourne déjà : celle-ci peut attendre son tour.
-				_button.disabled = false
-				_action.text = Tr.t("Annuler") if queued else Tr.t("Ensuite")
-				if queued:
-					_status.text = Tr.t("Ensuite : démarre seule à la fin de la recherche en cours.")
-					UiFx.font_color(_status, Palette.FAME)
-			else:
-				_button.disabled = missing > 0.0
-				# Bouton grisé : dire pourquoi.
-				if missing > 0.0:
-					_status.text = (Tr.t("En attente : il manque %s données.") if queued else Tr.t("Il manque %s données.")) \
-							% NumberFormatter.format(ceilf(missing))
+			_button.disabled = busy or missing > 0.0
+			# Bouton grisé : dire pourquoi.
+			if not busy and missing > 0.0:
+				_status.text = Tr.t("Il manque %s données.") % NumberFormatter.format(ceilf(missing))
+	# File d'attente : pendant qu'une recherche tourne, les autres peuvent prendre leur tour.
+	if place > 0:
+		_action.text = Tr.t("Retirer")
+		_button.disabled = false
+		_status.text = Tr.t("En file · n° %d : démarre seule, payée à ce moment-là.") % place
+		if not busy:
+			_status.text = Tr.t("En file · n° %d : il manque des données pour démarrer.") % place
+		UiFx.font_color(_status, Palette.FAME)
+	elif queueable:
+		_action.text = Tr.t("Ensuite")
+		_button.disabled = false
 
 
 func _on_start() -> void:
-	if not GameManager.engine.state.research_active.is_empty() and research.rival.is_empty():
-		AudioManager.play("click" if GameManager.engine.queue_research(research.id) else "fail")
+	var engine := GameManager.engine
+	if research.rival.is_empty() and (not engine.state.research_active.is_empty() or engine.queue_position(research.id) > 0):
+		AudioManager.play("click" if engine.queue_research(research.id) else "fail")
 		return
 	# Couche des fenêtres de l'écran de jeu (un parent de cette ligne).
 	var host: Control = null

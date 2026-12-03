@@ -23,7 +23,7 @@ func _ready() -> void:
 func refresh() -> void:
 	var engine := GameManager.engine
 	var parts := PackedStringArray([str(engine.research_era()), str(_open), str(engine.state.research_done.size()),
-			engine.state.research_active, engine.state.research_next])
+			engine.state.research_active, ">".join(engine.state.research_queue)])
 	var data := engine.state.amount(ColonyContent.DATA)
 	var idle := engine.state.research_active.is_empty()
 	for row in _rows:
@@ -40,6 +40,15 @@ func refresh() -> void:
 	sorted.sort_custom(func(a: ResearchRow, b: ResearchRow) -> bool:
 		var sa: int = order[engine.research_state(a.research.id)]
 		var sb: int = order[engine.research_state(b.research.id)]
+		# La file suit la recherche en cours, dans son ordre.
+		var qa := engine.queue_position(a.research.id)
+		var qb := engine.queue_position(b.research.id)
+		if qa > 0 or qb > 0:
+			if sa == 0 or sb == 0:
+				return sa == 0
+			if qa > 0 and qb > 0:
+				return qa < qb
+			return qa > 0
 		if sa != sb:
 			return sa < sb
 		if a.research.era != b.research.era:
