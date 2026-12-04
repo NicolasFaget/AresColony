@@ -103,7 +103,7 @@ static func buildings() -> Array[Defs.Building]:
 		}),
 		Defs.Building.new({
 			"id": "recycler", "name": "Atelier de recyclage", "cost": 30.0, "research": "refab",
-			"inputs": { ENERGY: 4.0 }, "outputs": { MATERIALS: 2.5 },
+			"inputs": { ENERGY: 4.0 }, "outputs": { MATERIALS: 4.0 },
 			"card": "refabricator",
 			"description": "Broie les emballages, les pièces cassées et les déchets plastiques pour en faire de la matière première. Peu, mais dès le début.",
 		}),

@@ -34,7 +34,7 @@ func _ready() -> void:
 	show.focus_mode = Control.FOCUS_NONE
 	show.pressed.connect(func() -> void:
 		AudioManager.play("click")
-		var step: Dictionary = ColonyAdvisor.TUTORIAL[_step]
+		var step := ColonyAdvisor.step_route(GameManager.engine, _step)
 		show_requested.emit(step.tab, step.target))
 	var skip := Button.new()
 	skip.text = "✕"

@@ -46,7 +46,8 @@ func refresh() -> void:
 	var engine := GameManager.engine
 	var materials := engine.state.amount(ColonyContent.MATERIALS)
 	var supply := ColonyAdvisor.materials_hint(engine)
-	var parts := PackedStringArray([str(engine.active_synergy_count()), str(engine.state.tutorial_done), supply, str(floori(materials))])
+	var parts := PackedStringArray([str(engine.active_synergy_count()), str(engine.state.tutorial_done), supply, str(floori(materials)),
+			str(engine.is_night()), str(engine.is_storm()), str(engine.state.shelter)])
 	for row in _rows:
 		parts.append("%s%s" % [engine.is_unlocked(row.def), materials >= row.def.cost])
 	if unchanged(",".join(parts)):

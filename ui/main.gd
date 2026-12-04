@@ -129,11 +129,7 @@ func _build_layout() -> void:
 	_message_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_message_slot)
 	_alert = AlertBanner.new()
-	_alert.action_requested.connect(func(tab: int, target: String) -> void:
-		if not _alert.advice().is_empty():
-			# Demandé par le joueur : le conseil passe tout de suite, même devant une alerte rouge.
-			_news.post_now(_alert.advice())
-		_go_to(tab, target))
+	_alert.action_requested.connect(func(tab: int, target: String) -> void: _go_to(tab, target))
 	_message_slot.add_child(_alert)
 	_alert.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_news = NewsTicker.new()
@@ -331,6 +327,11 @@ func _layout_changed() -> void:
 
 func _update_message_slot() -> void:
 	_message_slot.visible = _alert.has_alert() or _news.visible
+	# L'alerte porte son conseil sur une ou deux lignes de plus : la place suit.
+	var wanted := maxf(44.0, _alert.get_combined_minimum_size().y) if _alert.visible else 44.0
+	if not is_equal_approx(_message_slot.custom_minimum_size.y, wanted):
+		_message_slot.custom_minimum_size.y = wanted
+		_layout_changed.call_deferred()
 
 
 func _refresh() -> void:
@@ -767,6 +768,8 @@ func _show_intro() -> void:
 
 ## Montre le prochain message de la Terre, s'il y en a un et si rien d'autre n'occupe l'écran.
 func _check_story() -> void:
+	# Même rendez-vous pour les découvertes retenues par une fenêtre ouverte.
+	_next_discovery()
 	if _intro != null or _discovery != null or _modal_layer.get_child_count() > 0 or is_instance_valid(_solar) \
 			or not _placing.is_empty():
 		return
@@ -1668,6 +1671,9 @@ func _queue_discovery(card_id: String) -> void:
 
 func _next_discovery() -> void:
 	if _discovery != null or _discoveries.is_empty() or not _placing.is_empty():
+		return
+	# Une fenêtre à la fois : la découverte attend que la fiche ou la décision ouverte soit fermée.
+	if _modal_layer.get_child_count() > 0:
 		return
 	var card: Defs.Card = _engine.cards[_discoveries.pop_front()]
 	_discovery = DiscoveryScreen.open(_modal_layer, card)

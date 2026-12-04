@@ -329,6 +329,22 @@ func energy_balance() -> float:
 	return balance
 
 
+## Bilan d'énergie sans les panneaux solaires (nuit, panneaux repliés) : négatif, c'est ce que
+## la colonie tire de ses réserves par sol.
+func energy_without_sun() -> float:
+	var e := ColonyContent.ENERGY
+	var balance: float = -colonist_needs().get(e, 0.0) * state.colonists.size()
+	for i in state.buildings.size():
+		var def := def_of(i)
+		if def.solar or not _connected[i] or is_broken(i):
+			continue
+		if def.outputs.has(e):
+			balance += def.outputs[e] * rate_factor(i, e, true)
+		elif def.inputs.has(e):
+			balance -= def.inputs[e] * rate_factor(i, e, false)
+	return balance
+
+
 func building_at(cell: Vector2i) -> int:
 	return _occupied.get(cell, -1)
 
@@ -1269,6 +1285,11 @@ func _output_rate(index: int, resource: String, sun: float) -> float:
 	return rate
 
 
+## Part de lumière que les panneaux gardent pendant une tempête (panneaux non repliés).
+func sunlight_in_storm() -> float:
+	return STORM_SOLAR * effect("storm_solar")
+
+
 func _storm_factor() -> float:
 	if not is_storm():
 		return 1.0
@@ -1622,7 +1643,17 @@ func dilemma_text() -> String:
 	var def := pending_dilemma()
 	if def.is_empty():
 		return ""
-	return Tr.t(def.text).replace("{name}", str(state.dilemma.get("name", "")))
+	var text := Tr.t(def.text).replace("{name}", str(state.dilemma.get("name", "")))
+	# Replier les panneaux, c'est vivre sur ses réserves : on dit combien de temps elles tiennent.
+	if state.dilemma.get("id", "") == "storm_shelter":
+		var drain := -energy_without_sun()
+		text += "\n\n" + Tr.t("Une tempête dure 3 à 6 sols.")
+		if drain > 0.0:
+			text += " " + Tr.t("Panneaux repliés, vos réserves (%s kWh) tiendraient %s sol%s.") % [
+					NumberFormatter.format(floorf(state.amount(ColonyContent.ENERGY))),
+					NumberFormatter.format(state.amount(ColonyContent.ENERGY) / drain),
+					"s" if state.amount(ColonyContent.ENERGY) / drain >= 2.0 else ""]
+	return text
 
 
 ## Choix appliqué sans réponse à temps : le plus prudent, ou l'autre s'il n'est pas payable.

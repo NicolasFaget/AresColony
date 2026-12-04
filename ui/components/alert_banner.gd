@@ -1,8 +1,8 @@
 class_name AlertBanner
 extends PanelContainer
-## Bandeau d'alerte sous la barre des ressources, sur une ligne : ce qui va manquer, et une flèche.
-## Rouge s'il reste moins d'un sol, orange sinon. Toucher le bandeau emmène à la solution
-## (le conseil détaillé s'affiche dans les nouvelles à ce moment-là).
+## Bandeau d'alerte sous la barre des ressources : ce qui va manquer, le conseil pour y remédier,
+## et un bouton « Voir » qui emmène à la solution (toucher le bandeau fait de même).
+## Rouge s'il reste moins d'un sol, orange sinon.
 
 signal action_requested(tab: int, target: String)
 
@@ -26,12 +26,21 @@ func _ready() -> void:
 	_title.clip_text = true
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_advice = UiFx.label("", "SmallLabel")
-	_advice.visible = false
-	var go := UiFx.label("›", "HeadingLabel")
-	go.add_theme_font_size_override("font_size", 28)
-	add_child(UiFx.hbox(10, [_icon, _title, go]))
-	for child in get_child(0).get_children():
+	# Le conseil se lit sans rien toucher : c'est lui qui dit quoi faire.
+	_advice = UiFx.paragraph("", "SmallLabel")
+	_advice.add_theme_color_override("font_color", Color.WHITE)
+	_advice.max_lines_visible = 3
+	var go := Button.new()
+	go.text = Tr.t("Voir")
+	go.focus_mode = Control.FOCUS_NONE
+	go.custom_minimum_size = Vector2(84, 36)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	go.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit(_alert.tab, _alert.target))
+	var line := UiFx.hbox(10, [_icon, _title, go])
+	add_child(UiFx.vbox(2, [line, _advice]))
+	for child: Control in [_icon, _title, _advice, line, get_child(0)]:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	gui_input.connect(func(event: InputEvent) -> void:
@@ -61,6 +70,7 @@ func show_alert(alert: Dictionary, others := 0) -> void:
 	_icon.texture = UiFx.icon(alert.resource if not str(alert.resource).is_empty() else "warning")
 	_title.text = alert.title + (Tr.t("   (+%d)") % others if others > 0 else "")
 	_advice.text = alert.advice
+	_advice.visible = not str(alert.advice).is_empty()
 
 
 func has_alert() -> bool:

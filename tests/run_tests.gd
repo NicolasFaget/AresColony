@@ -1705,6 +1705,52 @@ func _test_advisor() -> void:
 	_check(dark.is_storm() and storm_step.text.contains("encore 3 sols") and storm_step.text.contains("Gardez vos matériaux")
 			and storm_step.target == "battery", "énergie en tempête : garder ses matériaux, durée annoncée")
 
+	dark.state.shelter = true
+	_check(ColonyAdvisor._energy_step(dark, "").text.contains("Panneaux repliés"), "énergie, panneaux repliés : le conseil le dit")
+	dark.state.shelter = false
+	dark.state.storm_until = -1.0
+	# Réserves trop petites pour une nuit : des batteries avant des panneaux.
+	var thirsty := _calm_engine()
+	thirsty.state.research_done.append("moxie")
+	thirsty.state.research_done.append("batteries")
+	thirsty.state.resources[R.MATERIALS] = 400.0
+	for k in 6:
+		thirsty.place("moxie", thirsty.map.lander_cell + Vector2i(2 + k, 0))
+	for k in 6:
+		thirsty.place("moxie", thirsty.map.lander_cell + Vector2i(2 + k, 1))
+	_check(-thirsty.energy_without_sun() * 0.5 > thirsty.capacity(R.ENERGY), "douze électrolyseurs : la nuit dépasse les réserves")
+	var night_step := ColonyAdvisor._energy_step(thirsty, "")
+	_check(night_step.target == "battery" and night_step.text.contains("ne couvrent pas une nuit"), "réserves trop petites : des batteries d'abord")
+
+	# Décision de tempête : la durée et ce que tiennent les réserves sont annoncés.
+	var shelter := _calm_engine()
+	shelter.state.research_done.append("moxie")
+	shelter.place("moxie", shelter.map.lander_cell + Vector2i(2, 0))
+	shelter.state.dilemma = { "id": "storm_shelter", "until": 5.0 }
+	_check(shelter.dilemma_text().contains("3 à 6 sols") and shelter.dilemma_text().contains("tiendraient"), "tempête : durée et tenue des réserves annoncées")
+
+	# La panne avant le symptôme : l'eau baisse, l'extracteur est en panne, le conseil mène à l'entretien.
+	var leak := _calm_engine()
+	leak.state.research_done.append("ice")
+	var ice_cell := leak.map.lander_cell + Vector2i(2, 0)
+	for dx in 2:
+		for dy in 2:
+			leak.map.set_tile(ice_cell + Vector2i(dx, dy), ColonyMap.Tile.ICE)
+	_check(leak.place("extractor", ice_cell), "extracteur posé pour le test de panne : " + leak.placement_problem("extractor", ice_cell))
+	leak.state.buildings[1]["broken"] = true
+	var repair := ColonyAdvisor._fix(leak, R.WATER)
+	_check(repair.target == "maintenance" and repair.text.contains("Extracteur de glace"), "eau qui baisse, extracteur en panne : réparer d'abord")
+
+	# Guide de la serre : « Montrer » mène à Construire une fois la recherche faite.
+	var serre := _calm_engine()
+	var serre_step := 0
+	for i in ColonyAdvisor.TUTORIAL.size():
+		if ColonyAdvisor.TUTORIAL[i].id == "build_greenhouse":
+			serre_step = i
+	_check(ColonyAdvisor.step_route(serre, serre_step).tab == ColonyAdvisor.TAB_RESEARCH, "guide de la serre : d'abord la recherche")
+	serre.state.research_done.append("greenhouse")
+	_check(ColonyAdvisor.step_route(serre, serre_step).tab == ColonyAdvisor.TAB_BUILD, "guide de la serre : puis la construction")
+
 	# Une seule panne : l'alerte nomme la machine et le prix.
 	var faulty := _calm_engine()
 	faulty.state.research_done.append("moxie")
@@ -1731,6 +1777,10 @@ func _test_advisor() -> void:
 	maker.place("recycler", maker.map.lander_cell + Vector2i(2, 0))
 	_check(maker.state.objectives_done.has("homemade") and ColonyAdvisor.materials_maker(maker) == null,
 			"atelier posé : objectif accompli, conseil retiré")
+	_check(_near(maker.building_defs["recycler"].outputs[R.MATERIALS], 4.0), "atelier de recyclage : 4 matériaux par sol")
+	maker.state.research_done.append("regolith")
+	maker.state.resources[R.MATERIALS] = 100.0
+	_check(ColonyAdvisor.materials_maker(maker).id == "kiln", "atelier posé, four recherché : le four est conseillé")
 
 	# Le tutoriel avance tout seul avec le joueur simulé, puis se termine.
 	var tuto := _engine()

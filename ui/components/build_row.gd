@@ -13,6 +13,7 @@ var def: Defs.Building
 var _button: Button
 var _cost: Label
 var _lock: Label
+var _now: Label
 var _press_at := Vector2.ZERO
 var _pressing := false
 
@@ -41,7 +42,11 @@ func _ready() -> void:
 			effects.add_child(_effect(r, def.storage[r], true, Tr.t("stock ")))
 	_lock = UiFx.label("", "SmallLabel")
 	_lock.add_theme_color_override("font_color", Palette.WARNING)
-	var info := UiFx.vbox(4, [title, effects, _lock])
+	# Module solaire : ce qu'il donne en ce moment (nuit, tempête, panneaux repliés).
+	_now = UiFx.label("", "SmallLabel")
+	_now.add_theme_color_override("font_color", Palette.TEXT_MUTED)
+	_now.visible = false
+	var info := UiFx.vbox(4, [title, effects, _now, _lock])
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -97,6 +102,14 @@ func refresh() -> void:
 	if not unlocked:
 		_lock.text = Tr.t("Recherche nécessaire : %s") % Tr.t(engine.research_defs[def.research].name)
 		return
+	_now.visible = def.solar and (engine.is_storm() or engine.is_night())
+	if _now.visible:
+		if engine.is_storm() and engine.state.shelter:
+			_now.text = Tr.t("Panneaux repliés : rien jusqu'à la fin de la tempête.")
+		elif engine.is_storm():
+			_now.text = Tr.t("Tempête : %d %% seulement.") % roundi(engine.sunlight_in_storm() * 100.0)
+		else:
+			_now.text = Tr.t("Nuit : rien avant le lever du jour.")
 	var affordable := engine.state.amount(ColonyContent.MATERIALS) >= def.cost
 	_button.disabled = not affordable
 	# Bouton grisé : dire pourquoi.
