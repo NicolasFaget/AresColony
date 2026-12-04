@@ -76,6 +76,7 @@ func _build(options: Dictionary) -> void:
 		var cross := Button.new()
 		cross.theme_type_variation = "SegmentButton"
 		cross.icon = UiFx.icon("close")
+		cross.tooltip_text = Tr.t("Fermer")
 		cross.expand_icon = true
 		cross.add_theme_constant_override("icon_max_width", 20)
 		cross.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

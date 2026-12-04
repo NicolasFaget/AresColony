@@ -66,6 +66,9 @@ func refresh() -> void:
 	# Une recherche en file n'affiche pas son prix : il n'est prélevé qu'à son démarrage.
 	_cost_row.visible = place == 0
 	_action.text = Tr.t("Lancer")
+	# L'état du bouton est décidé ici puis posé une seule fois, à la fin : le griser puis le dégriser
+	# dans le même rafraîchissement annulait l'appui en cours (un « Ensuite » sur trois était perdu).
+	var disabled := false
 	match state:
 		"done":
 			_status.text = Tr.t("✓ Terminée")
@@ -81,7 +84,7 @@ func refresh() -> void:
 			_status.text = Tr.t("Écartée : vous avez choisi « %s ».") % Tr.t(engine.research_defs[research.rival].name)
 			UiFx.font_color(_status, Palette.TEXT_DIM)
 		"locked" when research.era > engine.research_era():
-			_status.text = Tr.t("Ère %d : accomplissez d'abord l'ère en cours.") % research.era
+			_status.text = Tr.t("Ère %d : terminez d'abord les objectifs de l'ère en cours (onglet Colonie).") % research.era
 			UiFx.font_color(_status, Palette.TEXT_DIM)
 		"locked":
 			var names: Array[String] = []
@@ -92,27 +95,28 @@ func refresh() -> void:
 		_ when not research.rival.is_empty():
 			_status.text = Tr.t("Choix exclusif : écarte « %s ».") % Tr.t(engine.research_defs[research.rival].name)
 			UiFx.font_color(_status, Palette.FAME)
-			var can := engine.state.research_active.is_empty() and engine.state.amount(ColonyContent.DATA) >= research.cost
-			_button.disabled = not can
+			disabled = busy or engine.state.amount(ColonyContent.DATA) < research.cost
 		_:
 			_status.text = Tr.t("Durée : %s sol") % NumberFormatter.format(research.duration)
 			UiFx.font_color(_status, Palette.TEXT_MUTED)
 			var missing := research.cost - engine.state.amount(ColonyContent.DATA)
-			_button.disabled = busy or missing > 0.0
+			disabled = busy or missing > 0.0
 			# Bouton grisé : dire pourquoi.
 			if not busy and missing > 0.0:
 				_status.text = Tr.t("Il manque %s données.") % NumberFormatter.format(ceilf(missing))
 	# File d'attente : pendant qu'une recherche tourne, les autres peuvent prendre leur tour.
 	if place > 0:
 		_action.text = Tr.t("Retirer")
-		_button.disabled = false
+		disabled = false
 		_status.text = Tr.t("En file · n° %d : démarre seule, payée à ce moment-là.") % place
 		if not busy:
 			_status.text = Tr.t("En file · n° %d : il manque des données pour démarrer.") % place
 		UiFx.font_color(_status, Palette.FAME)
 	elif queueable:
 		_action.text = Tr.t("Ensuite")
-		_button.disabled = false
+		disabled = false
+	if _button.disabled != disabled:
+		_button.disabled = disabled
 
 
 func _on_start() -> void:

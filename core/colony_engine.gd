@@ -2064,6 +2064,11 @@ func _objective_met(objective_id: String) -> bool:
 			return _has_connected("extractor")
 		"green":
 			return _has_connected("greenhouse")
+		"homemade":
+			for i in state.buildings.size():
+				if _connected[i] and def_of(i).outputs.has(ColonyContent.MATERIALS):
+					return true
+			return false
 		"nights":
 			return capacity(ColonyContent.ENERGY) >= 150.0
 		"synergies":

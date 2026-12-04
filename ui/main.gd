@@ -622,6 +622,9 @@ func _touch_spread() -> float:
 
 
 func _on_cell_tapped(cell: Vector2i, index: int) -> void:
+	# Pendant un placement, toucher le sol ou un module ne fait que déplacer le fantôme.
+	if not _placing.is_empty():
+		return
 	if index >= 0:
 		_show_building(index)
 		return
@@ -1965,7 +1968,7 @@ func _show_dilemma() -> void:
 	var modal := Modal.open(_modal_layer, {
 		"icon": "storm" if _engine.state.dilemma.id == "storm_shelter" else "warning",
 		"title": Tr.t(def.title), "body": _engine.dilemma_text(), "extra": box,
-		"confirm_text": Tr.t("Plus tard"), "confirm_style": "Button",
+		"confirm_text": Tr.t("Fermer"), "confirm_style": "Button",
 	})
 	modal.set_meta("dilemma", true)
 	holder.append(modal)

@@ -1689,6 +1689,49 @@ func _test_advisor() -> void:
 	isolated.place("solar", isolated.map.lander_cell + Vector2i(5, 0))
 	_check(ColonyAdvisor.alerts(isolated).back().target == "isolated", "alerte : module isolé, elle mène au module, conduite en main")
 
+	# Déficit d'énergie : le conseil suit la situation (jour, nuit, tempête).
+	var dark := _calm_engine()
+	dark.state.research_done.append("moxie")
+	for k in 3:
+		dark.place("moxie", dark.map.lander_cell + Vector2i(2 + k, 0))
+	dark.state.sol = 0.5
+	_check(ColonyAdvisor._energy_step(dark, "").text.strip_edges() == "Ajoutez des panneaux solaires.", "énergie de jour : des panneaux")
+	dark.state.sol = 0.95
+	_check(dark.is_night() and ColonyAdvisor._energy_step(dark, "").text.contains("lever du jour"), "énergie de nuit : les panneaux produiront au matin")
+	dark.state.research_done.append("batteries")
+	_check(ColonyAdvisor._energy_step(dark, "").text.contains("batteries"), "énergie de nuit : des batteries aussi")
+	dark.state.storm_until = dark.state.sol + 3.0
+	var storm_step := ColonyAdvisor._energy_step(dark, "")
+	_check(dark.is_storm() and storm_step.text.contains("encore 3 sols") and storm_step.text.contains("Gardez vos matériaux")
+			and storm_step.target == "battery", "énergie en tempête : garder ses matériaux, durée annoncée")
+
+	# Une seule panne : l'alerte nomme la machine et le prix.
+	var faulty := _calm_engine()
+	faulty.state.research_done.append("moxie")
+	faulty.place("moxie", faulty.map.lander_cell + Vector2i(2, 0))
+	faulty.state.buildings[1]["broken"] = true
+	var named := false
+	for alert: Dictionary in ColonyAdvisor.alerts(faulty):
+		named = named or (alert.title == "En panne : Électrolyseur de CO₂" and alert.advice.contains("9 matériaux"))
+	_check(named, "alerte de panne : machine et prix nommés")
+
+	# Matériaux : l'atelier est conseillé tant qu'on peut le payer, et son objectif s'accomplit.
+	var maker := _calm_engine()
+	_check(ColonyAdvisor.materials_maker(maker) == null, "pas de conseil d'atelier avant sa recherche")
+	maker.state.research_done.append("refab")
+	_check(ColonyAdvisor.materials_maker(maker).id == "recycler", "atelier de recyclage conseillé dès qu'il est abordable")
+	var advised := false
+	for alert: Dictionary in ColonyAdvisor.alerts(maker):
+		advised = advised or alert.target == "recycler"
+	_check(advised, "alerte : aucun matériau fabriqué sur place")
+	maker.state.resources[R.MATERIALS] = 10.0
+	_check(ColonyAdvisor.materials_maker(maker) == null, "pas de conseil d'atelier s'il est hors de prix")
+	maker.state.resources[R.MATERIALS] = 100.0
+	_check(not maker.state.objectives_done.has("homemade"), "objectif « Fait maison » à faire")
+	maker.place("recycler", maker.map.lander_cell + Vector2i(2, 0))
+	_check(maker.state.objectives_done.has("homemade") and ColonyAdvisor.materials_maker(maker) == null,
+			"atelier posé : objectif accompli, conseil retiré")
+
 	# Le tutoriel avance tout seul avec le joueur simulé, puis se termine.
 	var tuto := _engine()
 	_check(ColonyAdvisor.tutorial_step(tuto) == 0, "tutoriel : première étape")

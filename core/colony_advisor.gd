@@ -177,6 +177,21 @@ static func _deserted_advice(engine: ColonyEngine) -> String:
 
 ## Alertes, de la plus urgente à la moins urgente :
 ## { "level": "danger" | "warning", "resource", "title", "advice", "tab", "target" }.
+## Le module qui fabrique des matériaux à construire maintenant : débloqué, abordable, et aucun
+## module de ce genre n'est encore posé. Null sinon.
+static func materials_maker(engine: ColonyEngine) -> Defs.Building:
+	var found: Defs.Building = null
+	for def in engine.buildable_defs():
+		if not def.outputs.has(ColonyContent.MATERIALS):
+			continue
+		for building: Dictionary in engine.state.buildings:
+			if building.id == def.id:
+				return null
+		if found == null and engine.is_unlocked(def) and engine.state.amount(ColonyContent.MATERIALS) >= def.cost:
+			found = def
+	return found
+
+
 ## À court de matériaux : d'où ils vont venir (prochain cargo, module ou recherche qui en fabrique).
 ## Vide tant que la moitié au moins des modules débloqués reste à portée de bourse.
 static func materials_hint(engine: ColonyEngine) -> String:
@@ -295,10 +310,25 @@ static func alerts(engine: ColonyEngine) -> Array[Dictionary]:
 				"tab": TAB_BUILD, "target": "bunker" })
 	var broken := engine.broken_count()
 	if broken > 0:
-		list.append({ "level": "warning", "resource": "", "sols": INF,
-			"title": Tr.t("%d machine%s en panne") % [broken, "s" if broken > 1 else ""],
-			"advice": Tr.t("Une machine en panne ne produit plus rien : réparez-la (matériaux)."),
+		var title := Tr.t("%d machine%s en panne") % [broken, "s" if broken > 1 else ""]
+		var advice := Tr.t("Une machine en panne ne produit plus rien : réparez-la (matériaux).")
+		# Une seule panne : on dit laquelle, et ce que coûte la réparation.
+		if broken == 1:
+			for i in engine.state.buildings.size():
+				if engine.is_broken(i):
+					title = Tr.t("En panne : %s") % Tr.t(engine.def_of(i).name)
+					advice = Tr.t("Il ne produit plus rien. Réparation : %s matériaux.") % NumberFormatter.format(
+							engine.repair_cost(i)[ColonyContent.MATERIALS])
+		list.append({ "level": "warning", "resource": "", "sols": INF, "title": title, "advice": advice,
 			"tab": TAB_COLONY, "target": "maintenance" })
+	# Les cargos de la Terre s'arrêtent un jour : on le dit tant que l'atelier est encore à portée de bourse.
+	var maker := materials_maker(engine)
+	if maker != null:
+		list.append({ "level": "warning", "resource": ColonyContent.MATERIALS, "sols": INF,
+			"title": Tr.t("Aucun matériau fabriqué sur place"),
+			"advice": Tr.t("Entre deux cargos, vous ne pouvez compter que sur vos réserves. Construisez : %s (%s matériaux).") % [
+					Tr.t(maker.name), NumberFormatter.format(maker.cost)],
+			"tab": TAB_BUILD, "target": maker.id })
 	var dust := engine.average_dust()
 	if dust >= DUST_ALERT:
 		list.append({ "level": "warning", "resource": ColonyContent.ENERGY, "sols": INF,
@@ -373,6 +403,19 @@ static func _fix(engine: ColonyEngine, resource: String) -> Dictionary:
 ## Manque d'énergie : des panneaux si le soleil suffit, sinon un réacteur (Titan, tempête...).
 static func _energy_step(engine: ColonyEngine, why: String) -> Dictionary:
 	if engine.effect("solar") >= 0.5:
+		var batteries := engine.state.research_done.has("batteries")
+		# En tempête, un panneau de plus ne donne presque rien : on ne pousse pas à dépenser les matériaux.
+		if engine.is_storm():
+			var left := maxf(0.1, engine.state.storm_until - engine.state.sol)
+			var storm := Tr.t("Tempête, encore %s sol%s : de nouveaux panneaux ne donneraient presque rien. Gardez vos matériaux.") % [
+					NumberFormatter.format(left), "s" if left >= 2.0 else ""]
+			if batteries:
+				return _step(storm + " " + Tr.t("Des batteries pleines aident à passer la prochaine."), TAB_BUILD, "battery")
+			return _step(storm + " " + Tr.t("Recherchez les batteries pour passer la prochaine."), TAB_RESEARCH, "batteries")
+		if engine.is_night():
+			if batteries:
+				return _step(why + " " + Tr.t("Ajoutez des panneaux solaires (ils produiront au lever du jour) et des batteries pour la nuit."), TAB_BUILD, "solar")
+			return _step(why + " " + Tr.t("Ajoutez des panneaux solaires : ils produiront au lever du jour."), TAB_BUILD, "solar")
 		return _step(why + " " + Tr.t("Ajoutez des panneaux solaires."), TAB_BUILD, "solar")
 	if engine.state.research_done.has("fission"):
 		return _step(why + " " + Tr.t("Le soleil est trop faible ici : construisez un réacteur à fission."), TAB_BUILD, "reactor")
